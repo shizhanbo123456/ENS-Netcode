@@ -137,16 +137,10 @@ namespace Ens.ProtoFormat
             MessageBody_N_SCSerializer.Deserialize,
             (v, d) => { v.delivery = d; return v; });
 
-        public static readonly ProtoSender<MessageBody_Q_CS> csQ = new(
-            MessageBody_Q_CSSerializer.GetLength,
-            MessageBody_Q_CSSerializer.Serialize,
-            MessageBody_Q_CSSerializer.Deserialize,
-            (v, d) => { v.delivery = d; return v; });
-
-        public static readonly ProtoSender<MessageBody_Q_SC> scQ = new(
-            MessageBody_Q_SCSerializer.GetLength,
-            MessageBody_Q_SCSerializer.Serialize,
-            MessageBody_Q_SCSerializer.Deserialize,
+        public static readonly ProtoSender<MessageBody_R_CS> csR = new(
+            MessageBody_R_CSSerializer.GetLength,
+            MessageBody_R_CSSerializer.Serialize,
+            MessageBody_R_CSSerializer.Deserialize,
             (v, d) => { v.delivery = d; return v; });
 
         public static readonly ProtoSender<MessageBody_R_SC> scR = new(

@@ -2,7 +2,6 @@ using Ens.ProtoFormat;
 using System;
 using System.Collections.Generic;
 using Utils;
-using request = Ens.Request;
 public class EnsServerEventRegister
 {
     private static bool registered;
@@ -15,22 +14,10 @@ public class EnsServerEventRegister
         Server_D();
         Server_F();
         Server_f();
-        Server_Q();
+        Server_R();
         Server_M();
         Server_N();
         Server_Any();
-        RegistServerRequests();
-    }
-    private static void RegistServerRequests()
-    {
-        EnsServerRequest.RegistRequest(new request.Server.CreateRoom());
-        EnsServerRequest.RegistRequest(new request.Server.SetRule());
-        EnsServerRequest.RegistRequest(new request.Server.JoinRoom());
-        EnsServerRequest.RegistRequest(new request.Server.GetRule());
-        EnsServerRequest.RegistRequest(new request.Server.ExitRoom());
-        EnsServerRequest.RegistRequest(new request.Server.GetRoomList());
-        EnsServerRequest.RegistRequest(new request.Server.SetInfo());
-        EnsServerRequest.RegistRequest(new request.Server.GetInfo());
     }
     protected static void Server_Any()
     {
@@ -154,18 +141,35 @@ public class EnsServerEventRegister
             }
         });
     }
-    protected static void Server_Q()
+    protected static void Server_R()
     {
-        MessageHandlerServer.Regist(Header.Qcs,(conn, b, s) =>
+        MessageHandlerServer.Regist(Header.Rcs,(conn, b, s) =>
         {
-            var body = Pkt.csQ.FromSegment(b, s);
-            string reply = EnsServerRequest.OnRecvRequest(body.header, body.content, conn);
-            if (reply == string.Empty)
+            var body = Pkt.csR.FromSegment(b, s);
+            switch (body.type)
             {
-                Utils.Debug.LogError($"对{body.header}:{body.content}的响应为空");
-                return;
+                case 0:
+                {
+                    bool created = EnsRoomManager.Instance.CreateRoom(conn, out int code);
+                    conn.Send(Delivery.Reliable, new MessageBody_R_SC { type = 0, param = created ? code : -1 }, Pkt.scR);
+                    break;
+                }
+                case 1:
+                {
+                    EnsRoomManager.Instance.ExitRoom(conn, out int _);
+                    conn.Send(Delivery.Reliable, new MessageBody_R_SC { type = 1 }, Pkt.scR);
+                    break;
+                }
+                case 2:
+                {
+                    if (body.param == null) throw new Exception("加入房间缺少房间号");
+                    bool joined = EnsRoomManager.Instance.JoinRoom(conn, body.param.Value, out int code);
+                    conn.Send(Delivery.Reliable, new MessageBody_R_SC { type = 2, param = joined ? code : -1 }, Pkt.scR);
+                    break;
+                }
+                default:
+                    throw new Exception($"未知的R消息type：{body.type}");
             }
-            conn.Send(Delivery.Reliable, new MessageBody_Q_SC { header = body.header, content = reply }, Pkt.scQ);
         });
     }
     protected static void Server_M()

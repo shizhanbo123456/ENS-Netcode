@@ -1,7 +1,6 @@
 using Ens.ProtoFormat;
 using System;
 using Utils;
-using request = Ens.Request;
 public class EnsClientEventRegister
 {
     private static bool registered;
@@ -19,26 +18,13 @@ public class EnsClientEventRegister
         Client_D();
         Client_F();
         Client_f();
-        Client_Q();
         Client_R();
         Client_M();
         Client_N();
         Client_Any();
-        RegistClientRequests();
 
         ForceInvokeOnce_Server();
         ForceInvokeOnce_Room();
-    }
-    private static void RegistClientRequests()
-    {
-        EnsClientRequest.RegistRequest(new request.Client.CreateRoom());
-        EnsClientRequest.RegistRequest(new request.Client.SetRule());
-        EnsClientRequest.RegistRequest(new request.Client.JoinRoom());
-        EnsClientRequest.RegistRequest(new request.Client.GetRule());
-        EnsClientRequest.RegistRequest(new request.Client.ExitRoom());
-        EnsClientRequest.RegistRequest(new request.Client.GetRoomList());
-        EnsClientRequest.RegistRequest(new request.Client.SetInfo());
-        EnsClientRequest.RegistRequest(new request.Client.GetInfo());
     }
     protected static void Client_Any()
     {
@@ -118,19 +104,29 @@ public class EnsClientEventRegister
             else EnsInstance.EnsSpawner.CreateLocal(body.collectionId, body.param, body.idStart);
         });
     }
-    protected static void Client_Q()
-    {
-        MessageHandlerClient.Regist(Header.Qsc,(b,s) =>
-        {
-            var body = Pkt.scQ.FromSegment(b, s);
-            EnsClientRequest.RecvReply(body.header, body.content);
-        });
-    }
     protected static void Client_R()
     {
         MessageHandlerClient.Regist(Header.Rsc, (b,s) =>
         {
-            Ens.Request.Client.ExitRoom.OnRecvReply?.Invoke();
+            var body = Pkt.scR.FromSegment(b, s);
+            //创建/加入失败时服务器回 -1，PresentRoomId 归 0，订阅方据此判断
+            switch (body.type)
+            {
+                case 0:
+                    EnsInstance.PresentRoomId = body.param > 0 ? body.param.Value : 0;
+                    EnsInstance.OnCreateRoom?.Invoke();
+                    break;
+                case 1:
+                    EnsInstance.PresentRoomId = 0;
+                    EnsInstance.OnExitRoom?.Invoke();
+                    break;
+                case 2:
+                    EnsInstance.PresentRoomId = body.param > 0 ? body.param.Value : 0;
+                    EnsInstance.OnJoinRoom?.Invoke();
+                    break;
+                default:
+                    throw new Exception($"未知的R消息type：{body.type}");
+            }
         });
     }
     protected static void Client_M()
@@ -166,11 +162,11 @@ public class EnsClientEventRegister
     {
         EnsInstance.OnCreateRoom += () =>
         {
-            EnsInstance.RoomExitInvoke = false;
+            if (EnsInstance.PresentRoomId > 0) EnsInstance.RoomExitInvoke = false;
         };
         EnsInstance.OnJoinRoom += () =>
         {
-            EnsInstance.RoomExitInvoke = false;
+            if (EnsInstance.PresentRoomId > 0) EnsInstance.RoomExitInvoke = false;
         };
         EnsInstance.OnExitRoom += () =>
         {

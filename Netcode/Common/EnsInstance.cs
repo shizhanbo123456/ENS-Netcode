@@ -1,6 +1,3 @@
-#if UNITY_2017_1_OR_NEWER
-using Ens.Request.Client;
-#endif
 using System;
 using System.Collections.Generic;
 
@@ -39,55 +36,9 @@ public class EnsInstance
     public static Action<short> OnClientExit;//有用户与服务器断开时调用(断开的用户自身不调用)
     public static Action OnAuthorityChanged;
 
-    public static Action OnCreateRoom { get => CreateRoom.OnCreateRoom; set=>CreateRoom.OnCreateRoom=value; }
-    public static Action SetRuleSucceed { get => SetRule.OnRecvReply; set => SetRule.OnRecvReply = value; }
-    public static Action OnJoinRoom { get =>JoinRoom.OnRecvReply; set =>JoinRoom.OnRecvReply = value; }
-    public static Action<Dictionary<int,string>> OnGetRule { get => GetRule.OnRecvReply; set => GetRule.OnRecvReply = value; }
-    public static Action OnExitRoom { get => ExitRoom.OnRecvReply; set => ExitRoom.OnRecvReply = value; }
-    public static Action<int, List<int>> OnGetRoomList { get => GetRoomList.OnRecvReply; set => GetRoomList.OnRecvReply = value; }
-    public static Action SetInfoSucceed { get => SetInfo.OnRecvReply; set => SetInfo.OnRecvReply = value; }
-    public static Action<Dictionary<int, string>> OnGetInfo { get => GetInfo.OnRecvReply; set => GetInfo.OnRecvReply = value; }
-
-    public static Action CreateRoomTimeout { get => CreateRoom.OnTimeOut; set => CreateRoom.OnTimeOut = value; }
-    public static Action SetRuleTimeOut { get => SetRule.OnTimeOut; set => SetRule.OnTimeOut = value; }
-    public static Action JoinRoomTimeOut { get => JoinRoom.OnTimeOut; set => JoinRoom.OnTimeOut = value; }
-    public static Action GetRuleTimeOut { get => GetRule.OnTimeOut; set => GetRule.OnTimeOut = value; }
-    public static Action ExitRoomTimeOut { get => ExitRoom.OnTimeOut; set => ExitRoom.OnTimeOut = value; }
-    public static Action GetRoomListTimeOut { get => GetRoomList.OnTimeOut; set => GetRoomList.OnTimeOut = value; }
-    public static Action SetInfoTimeOut { get => SetInfo.OnTimeOut; set => SetInfo.OnTimeOut = value; }
-    public static Action GetInfoTimeOut { get => GetInfo.OnTimeOut; set => GetInfo.OnTimeOut = value; }
-
-    public static Action AlredyInRoomOnCreate { get => CreateRoom.AlreadyInRoomException; set => CreateRoom.AlreadyInRoomException = value; }
-    public static Action NotInRoomOnSetRule { get => SetRule.NotInRoomError; set => SetRule.NotInRoomError = value; }
-    public static Action RoomNotFoundOnJoin { get => JoinRoom.OnRoomNotFoundError; set => JoinRoom.OnRoomNotFoundError = value; }
-    public static Action AlreadyInRoomOnJoin { get => JoinRoom.AlreadyInRoomError; set => JoinRoom.AlreadyInRoomError = value; }
-    public static Action RoomNotFoundOnGetRule { get => GetRule.RoomNotFoundError; set => GetRule.RoomNotFoundError = value; }
-    public static Action RoomNotFoundOnExit { get => ExitRoom.NotInRoomException; set => ExitRoom.NotInRoomException = value; }
-    public static Action NotInRoomOnSetInfo { get => SetInfo.NotInRoomError; set => SetInfo.NotInRoomError = value; }
-    public static Action RoomNotFoundOnGetInfo { get => GetInfo.RoomNotFoundError; set => GetInfo.RoomNotFoundError = value; }
-
-    public static void OnTimeOut(Action action)
-    {
-        CreateRoomTimeout += action;
-        SetRuleTimeOut += action;
-        JoinRoomTimeOut += action;
-        GetRuleTimeOut += action;
-        ExitRoomTimeOut += action;
-        GetRoomListTimeOut += action;
-        SetInfoTimeOut += action;
-        GetInfoTimeOut += action;
-    }
-    public static void OnError(Action action)
-    {
-        AlredyInRoomOnCreate += action;
-        NotInRoomOnSetRule += action;
-        RoomNotFoundOnJoin += action;
-        AlreadyInRoomOnJoin += action;
-        RoomNotFoundOnGetRule += action;
-        RoomNotFoundOnExit += action;
-        NotInRoomOnSetInfo += action;
-        RoomNotFoundOnGetInfo += action;
-    }
+    public static Action OnCreateRoom;
+    public static Action OnJoinRoom;
+    public static Action OnExitRoom;
 
 
     //确保断开连接事件只会触发一次(避免多次调用ShutDown)

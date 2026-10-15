@@ -1,3 +1,4 @@
+using Ens.ProtoFormat;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -277,5 +278,30 @@ public class EnsCorrespondent :MonoBehaviour
     private void OnApplicationQuit()
     {
         ShutDown();
+    }
+
+
+
+
+    public static void CreateRoom()
+    {
+        SendRoomMessage(0, null);
+    }
+    public static void ExitRoom()
+    {
+        SendRoomMessage(1, null);
+    }
+    public static void JoinRoom(int roomId)
+    {
+        SendRoomMessage(2, roomId);
+    }
+    private static void SendRoomMessage(byte type, int? param)
+    {
+        if (EnsInstance.Corr == null || EnsInstance.Corr.Client == null)
+        {
+            Debug.LogError("当前状态不能发送房间消息");
+            return;
+        }
+        EnsInstance.Corr.Client.Send(Delivery.Reliable, new MessageBody_R_CS { type = type, param = param }, Pkt.csR);
     }
 }

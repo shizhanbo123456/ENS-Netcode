@@ -17,9 +17,6 @@ public class EnsRoom
     public int RoomId;
     internal protected short CurrentAuthorityAt = -1;
 
-    public Dictionary<string, (char, int)> Rule = new Dictionary<string, (char, int)>();
-    public Dictionary<string,string>Info= new Dictionary<string, string>();
-
     // >0为游戏过程中制造的物体的Id
     private short createdid = 1;
     internal short CreatedId
@@ -107,7 +104,8 @@ public class EnsRoom
     }
     public virtual void ShutDown()
     {
-        Broadcast(Delivery.Reliable, default(MessageBody_R_SC), Pkt.scR);
+        //房间关闭：通知房内成员离开房间
+        Broadcast(Delivery.Reliable, new MessageBody_R_SC { type = 1 }, Pkt.scR);
         EnsRoomManager.Instance.rooms.Remove(RoomId);
         foreach (var i in ClientConnections.Values) i.room = null;
         ClientConnections.Clear();
@@ -119,7 +117,7 @@ public class EnsRoom
     }
     public static void TrigClientEvent(Delivery delivery, int header, string content)
     {
-        if (EnsInstance.Corr != null && EnsInstance.Corr.Client != null)
+        if (EnsInstance.Corr != null && EnsInstance.Corr.Server != null)
         {
             EnsInstance.Corr.Client.Send(delivery, new MessageBody_N_CS { type = header, content = content }, Pkt.csN);
         }

@@ -83,7 +83,7 @@ public class EnsRoomManager
     }
     protected static void TrigClientEvent(EnsConnection conn, Delivery delivery, int header, string content)
     {
-        if (EnsInstance.Corr != null && EnsInstance.Corr.Client != null)
+        if (EnsInstance.Corr != null && EnsInstance.Corr.Server != null)
         {
             conn.Send(delivery, new MessageBody_M_SC { type = header, content = content }, Pkt.scM);
         }

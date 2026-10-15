@@ -26,7 +26,6 @@ public class Loop
     public static void LoopClient()
     {
         Broadcast.Update();
-        EnsClientRequest.Update();
     }
 #endif
     public static void LoopServer()

@@ -23,9 +23,7 @@ public static class Header
     public const byte Ncs = 78;
     public const byte Nsc = 78;
 
-    public const byte Qcs = 81;
-    public const byte Qsc = 81;
-
+    public const byte Rcs = 82;
     public const byte Rsc = 82;
 
     public const byte fcs = 102;
