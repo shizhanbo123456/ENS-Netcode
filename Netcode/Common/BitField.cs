@@ -62,6 +62,7 @@ public static class BitField
         => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
     public static void WriteULong(ulong value, ulong min, ulong max)
         => WriteBits(value - min, BitsFor(max - min));
+    public static void WriteBool(bool value) => WriteBits(value ? 1UL : 0UL, 1);
 
     public static sbyte ReadSByte(sbyte min, sbyte max)
         => (sbyte)(min + (int)ReadBits(BitsFor((ulong)(max - min))));
@@ -79,6 +80,7 @@ public static class BitField
         => (long)((ulong)min + ReadBits(BitsFor((ulong)(max - min))));
     public static ulong ReadULong(ulong min, ulong max)
         => min + ReadBits(BitsFor(max - min));
+    public static bool ReadBool() => ReadBits(1) != 0;
 
     // 只有一个取值时占 0 位，写读都直接跳过
     private static void WriteBits(ulong value, int bits)
