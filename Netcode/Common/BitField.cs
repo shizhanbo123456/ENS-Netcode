@@ -20,6 +20,8 @@ public static class BitField
 
     public static int BitLength => writeBitPos - startBitPos;
     public static int ByteLength => (writeBitPos - startBitPos + 7) >> 3;
+    public static int ReadBitLength => readBitPos - startBitPos;
+    public static int ReadByteLength => (readBitPos - startBitPos + 7) >> 3;
     public static int RemainingBits => buffer == null ? 0 : (buffer.Length << 3) - writeBitPos;
 
     // 返回本次写入占用的字节数；末字节高位清零，随后解绑缓冲等外部下次提供
