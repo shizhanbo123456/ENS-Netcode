@@ -1,26 +1,39 @@
-// 位流：字节内从 bit0 起填，先写的占低位；范围与取值是否合法由调用方保证，内部不校验
+// 位流：字节内从 bit0 起填，先写的占低位；缓冲由外部提供，范围与取值是否合法由调用方保证
 public static class BitField
 {
-    public const int Capacity = 256;
-    public const int CapacityBits = Capacity * 8;
-
-    private static readonly byte[] Bytes = new byte[Capacity];
+    private static byte[] buffer;
+    private static int startBitPos;
     private static int writeBitPos;
     private static int readBitPos;
 
-    public static byte[] Buffer => Bytes;
-    public static int BitLength => writeBitPos;
-    public static int ByteLength => (writeBitPos + 7) >> 3;
-    public static int RemainingBits => CapacityBits - writeBitPos;
-
-    // 写入时按掩码先清目标位，缓冲不必清零
-    public static void Clear()
+    // index 为字节下标，写读游标同时指到该字节开头
+    public static void SetBuffer(byte[] target, int index)
     {
-        writeBitPos = 0;
-        readBitPos = 0;
+        buffer = target;
+        startBitPos = index << 3;
+        writeBitPos = startBitPos;
+        readBitPos = startBitPos;
     }
 
-    public static void Rewind() => readBitPos = 0;
+    public static int BitLength => writeBitPos - startBitPos;
+    public static int ByteLength => (writeBitPos - startBitPos + 7) >> 3;
+    public static int RemainingBits => buffer == null ? 0 : (buffer.Length << 3) - writeBitPos;
+
+    // 返回本次写入占用的字节数；末字节高位清零，随后解绑缓冲等外部下次提供
+    public static int Flush()
+    {
+        int bits = writeBitPos - startBitPos;
+        int bytes = (bits + 7) >> 3;
+        if (bits > 0 && (bits & 7) != 0)
+        {
+            buffer[(writeBitPos - 1) >> 3] &= (byte)((1 << (bits & 7)) - 1);
+        }
+        buffer = null;
+        startBitPos = 0;
+        writeBitPos = 0;
+        readBitPos = 0;
+        return bytes;
+    }
 
     public static void WriteSByte(sbyte value, sbyte min, sbyte max)
         => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
@@ -61,6 +74,7 @@ public static class BitField
     {
         if (bits == 0) return;
 
+        byte[] buf = buffer;
         int byteIndex = writeBitPos >> 3;
         int bitOffset = writeBitPos & 7;
         int remaining = bits;
@@ -68,7 +82,7 @@ public static class BitField
         if (bitOffset + bits <= 8)
         {
             uint single = (1u << bits) - 1;
-            Bytes[byteIndex] = (byte)((Bytes[byteIndex] & ~(single << bitOffset)) | (((uint)value & single) << bitOffset));
+            buf[byteIndex] = (byte)((buf[byteIndex] & ~(single << bitOffset)) | (((uint)value & single) << bitOffset));
             writeBitPos += bits;
             return;
         }
@@ -78,7 +92,7 @@ public static class BitField
             int take = 8 - bitOffset;
             if (take > remaining) take = remaining;
             uint mask = (1u << take) - 1;
-            Bytes[byteIndex] = (byte)((Bytes[byteIndex] & ~(mask << bitOffset)) | (((uint)value & mask) << bitOffset));
+            buf[byteIndex] = (byte)((buf[byteIndex] & ~(mask << bitOffset)) | (((uint)value & mask) << bitOffset));
             value >>= take;
             remaining -= take;
             byteIndex++;
@@ -92,6 +106,7 @@ public static class BitField
     {
         if (bits == 0) return 0;
 
+        byte[] buf = buffer;
         int byteIndex = readBitPos >> 3;
         int bitOffset = readBitPos & 7;
         int remaining = bits;
@@ -99,7 +114,7 @@ public static class BitField
         if (bitOffset + bits <= 8)
         {
             uint single = (1u << bits) - 1;
-            ulong value = (uint)((Bytes[byteIndex] >> bitOffset) & single);
+            ulong value = (uint)((buf[byteIndex] >> bitOffset) & single);
             readBitPos += bits;
             return value;
         }
@@ -111,7 +126,7 @@ public static class BitField
             int take = 8 - bitOffset;
             if (take > remaining) take = remaining;
             uint mask = (1u << take) - 1;
-            result |= (ulong)((Bytes[byteIndex] >> bitOffset) & mask) << shift;
+            result |= (ulong)((buf[byteIndex] >> bitOffset) & mask) << shift;
             shift += take;
             remaining -= take;
             byteIndex++;
