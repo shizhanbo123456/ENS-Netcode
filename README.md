@@ -82,6 +82,8 @@ public struct TSerializer
 }
 ```
 
+生成的 `CallFuncRpc` 会把每个参数 `Serialize` 的返回值串起来（`serializeSucceeded = serializeSucceeded && ...`），全部成功后写入方法 id 并发送；任一参数写入失败则抛异常、不发送，避免发出被截断的半截参数。
+
 ### 代码生成
 
 运行前，需要点击菜单的Ens - Generate Code，会在Scripts/EnsNetcode/Gen中创建生成的代码。若未生成代码即运行会导致无法调用远程函数，导致报错
@@ -111,6 +113,7 @@ bool HasAuthority = false;//是否有房主权限
 int LocalClientDelay=20;//客户端相对于服务器的延迟(ms)
 
 bool DevelopmentDebug;//日志中输出更多内容
+bool enableBitTransform = true;//协议序列化是否走位级路径，由各工程自己的序列化器读取
 
 float DisconnectThreshold = 3f;// 上次接收心跳检测时间超过此阈值会认为断开了连接
 float HeartbeatMsgInterval = 0.2f;// 发送心跳检测消息的间隔
@@ -193,6 +196,38 @@ Action<Dictionary<int, string>> OnGetInfo
 2. **低延迟更新**：推荐使用 `ManagedUpdate` 实现同步逻辑，在刷新发送缓冲区前一刻进行更新来降低延迟
 3. **RPC 基础封装**：提供远程函数调用底层支持，配合代码生成自动实现
 4. **生命周期管理**：自动分配唯一 ID、注册到网络管理器、销毁时自动注销
+
+------
+
+###  BitField（位流读写）
+
+#### 用途
+
+协议字段按 `[min,max]` 区间映射成下标后按位写入，替代整字节存储以压缩带宽。缓冲区由外部提供，内部不分配。
+
+#### 接口
+
+```
+BitField.SetBuffer(byte[] buffer, int index)   // 绑定外部缓冲与字节起点，同时重置读写游标
+BitField.WriteXxx(value, min, max)             // 整数/bool：按区间换算下标写入
+BitField.WriteFloat(value, min, max, step)     // 浮点：按 step 量化后写入
+int bytes = BitField.Flush()                   // 返回本次占用字节数，末字节高位清零，随后解绑
+BitField.ReadXxx(min, max) / ReadFloat(min, max, step)
+```
+
+#### 规则
+
+1. 位序：字节内从 bit0 起填，先写的占低位。
+2. 位宽：由 `[min,max]` 的跨度决定（`min==max` 占 0 位，读写都直接跳过）。
+3. 写入按掩码清目标位，`index` 之前和写入范围之后的字节不受影响，可与其他数据共用同一缓冲。
+4. 补齐：每次 `Flush` 把本次写入补齐到字节边界，末字节多余的高位清零。
+5. `Flush` 时若缓冲区剩余不足 9 字节，输出 error 提示接近写满；写入过程中不做容量检查。
+6. `UNITY_EDITOR` 下写入前校验值是否在 `[min,max]` 内、`min<=max`、`step>0`，违规抛异常；非编辑器构建无此校验，由调用方保证。
+7. 变长内容（列表等）反序列化后用 `ReadByteLength` 推进外部字节游标。
+
+#### 精度
+
+`WriteFloat` 用 `(value-min)/step` 截断取下标，不做四舍五入。落在量化网格上的值可能因浮点误差少 1 个量化单位，需要更高精度时减小 `step`。
 
 ------
 

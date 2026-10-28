@@ -1,7 +1,7 @@
 using System;
 using Utils;
 
-// 位流：字节内从 bit0 起填，先写的占低位；缓冲由外部提供，范围与取值是否合法由调用方保证
+// 位流：字节内从 bit0 起填，先写的占低位；缓冲由外部提供
 public static class BitField
 {
     private static byte[] buffer;
@@ -50,25 +50,79 @@ public static class BitField
     }
 
     public static void WriteSByte(sbyte value, sbyte min, sbyte max)
-        => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteSByte");
+#endif
+        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    }
+
     public static void WriteByte(byte value, byte min, byte max)
-        => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteByte");
+#endif
+        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    }
+
     public static void WriteShort(short value, short min, short max)
-        => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteShort");
+#endif
+        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    }
+
     public static void WriteUShort(ushort value, ushort min, ushort max)
-        => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteUShort");
+#endif
+        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    }
+
     public static void WriteInt(int value, int min, int max)
-        => WriteBits((ulong)(uint)(value - min), BitsFor((ulong)(uint)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteInt");
+#endif
+        WriteBits((ulong)(uint)(value - min), BitsFor((ulong)(uint)(max - min)));
+    }
+
     public static void WriteUInt(uint value, uint min, uint max)
-        => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteUInt");
+#endif
+        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    }
+
     public static void WriteLong(long value, long min, long max)
-        => WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteLong");
+#endif
+        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+    }
+
     public static void WriteULong(ulong value, ulong min, ulong max)
-        => WriteBits(value - min, BitsFor(max - min));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, "WriteULong");
+#endif
+        WriteBits(value - min, BitsFor(max - min));
+    }
+
     public static void WriteBool(bool value) => WriteBits(value ? 1UL : 0UL, 1);
+
     // 按 step 量化：(value-min)/step 截断取下标，读回 min+下标*step
     public static void WriteFloat(float value, float min, float max, float step)
-        => WriteBits((ulong)(int)((value - min) / step), BitsFor(Steps(min, max, step)));
+    {
+#if UNITY_EDITOR
+        RequireRange(value, min, max, step, "WriteFloat");
+#endif
+        WriteBits((ulong)(int)((value - min) / step), BitsFor(Steps(min, max, step)));
+    }
 
     public static sbyte ReadSByte(sbyte min, sbyte max)
         => (sbyte)(min + (int)ReadBits(BitsFor((ulong)(max - min))));
@@ -178,4 +232,28 @@ public static class BitField
         if (delta >> 1 != 0) { bits += 1; }
         return bits;
     }
+
+#if UNITY_EDITOR
+    private static void RequireRange(long value, long min, long max, string name)
+    {
+        if (min > max) throw new ArgumentException($"BitField.{name} 范围非法：min={min} > max={max}");
+        if (value < min || value > max)
+            throw new ArgumentOutOfRangeException(name, value, $"BitField.{name} 值越界，应在 [{min},{max}]");
+    }
+
+    private static void RequireRange(ulong value, ulong min, ulong max, string name)
+    {
+        if (min > max) throw new ArgumentException($"BitField.{name} 范围非法：min={min} > max={max}");
+        if (value < min || value > max)
+            throw new ArgumentOutOfRangeException(name, value, $"BitField.{name} 值越界，应在 [{min},{max}]");
+    }
+
+    private static void RequireRange(float value, float min, float max, float step, string name)
+    {
+        if (min > max) throw new ArgumentException($"BitField.{name} 范围非法：min={min} > max={max}");
+        if (step <= 0f) throw new ArgumentException($"BitField.{name} 步长必须为正：step={step}");
+        if (value < min || value > max)
+            throw new ArgumentOutOfRangeException(name, value, $"BitField.{name} 值越界，应在 [{min},{max}]");
+    }
+#endif
 }
