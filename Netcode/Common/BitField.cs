@@ -1,3 +1,5 @@
+using Utils;
+
 // 位流：字节内从 bit0 起填，先写的占低位；缓冲由外部提供，范围与取值是否合法由调用方保证
 public static class BitField
 {
@@ -24,9 +26,18 @@ public static class BitField
     {
         int bits = writeBitPos - startBitPos;
         int bytes = (bits + 7) >> 3;
-        if (bits > 0 && (bits & 7) != 0)
+        if (buffer != null)
         {
-            buffer[(writeBitPos - 1) >> 3] &= (byte)((1 << (bits & 7)) - 1);
+            if (bits > 0 && (bits & 7) != 0)
+            {
+                buffer[(writeBitPos - 1) >> 3] &= (byte)((1 << (bits & 7)) - 1);
+            }
+            int start = startBitPos >> 3;
+            int remaining = buffer.Length - start - bytes;
+            if (remaining <= 8)
+            {
+                Debug.LogError($"[BitField] 缓冲即将写满：起点 {start}，本次 {bytes} 字节，容量 {buffer.Length}，剩余 {remaining}");
+            }
         }
         buffer = null;
         startBitPos = 0;
