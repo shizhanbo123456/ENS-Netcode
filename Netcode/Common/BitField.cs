@@ -1,3 +1,4 @@
+using System;
 using Utils;
 
 // 位流：字节内从 bit0 起填，先写的占低位；缓冲由外部提供，范围与取值是否合法由调用方保证
@@ -63,6 +64,9 @@ public static class BitField
     public static void WriteULong(ulong value, ulong min, ulong max)
         => WriteBits(value - min, BitsFor(max - min));
     public static void WriteBool(bool value) => WriteBits(value ? 1UL : 0UL, 1);
+    // 按 step 量化：(value-min)/step 截断取下标，读回 min+下标*step
+    public static void WriteFloat(float value, float min, float max, float step)
+        => WriteBits((ulong)(int)((value - min) / step), BitsFor(Steps(min, max, step)));
 
     public static sbyte ReadSByte(sbyte min, sbyte max)
         => (sbyte)(min + (int)ReadBits(BitsFor((ulong)(max - min))));
@@ -81,6 +85,8 @@ public static class BitField
     public static ulong ReadULong(ulong min, ulong max)
         => min + ReadBits(BitsFor(max - min));
     public static bool ReadBool() => ReadBits(1) != 0;
+    public static float ReadFloat(float min, float max, float step)
+        => min + (int)ReadBits(BitsFor(Steps(min, max, step))) * step;
 
     // 只有一个取值时占 0 位，写读都直接跳过
     private static void WriteBits(ulong value, int bits)
@@ -148,6 +154,13 @@ public static class BitField
 
         readBitPos += bits;
         return result;
+    }
+
+    // 区间内 step 的份数，跨度不足一个 step 时返回 0
+    private static ulong Steps(float min, float max, float step)
+    {
+        double span = ((double)max - min) / step;
+        return span >= 1.0 ? (ulong)Math.Ceiling(span) : 0UL;
     }
 
     // delta 需要的位数，delta 为 0 时返回 0
