@@ -344,16 +344,22 @@ class RpcCodeGenerator
             codeBuilder.AppendLine();
 
             //写入方法id
+            if (parametersIsNotNull) codeBuilder.AppendLine("        bool serializeSucceeded = true;");
             codeBuilder.AppendLine("        EnsTemporaryBuffer.length=1;");
             codeBuilder.AppendLine($"        EnsTemporaryBuffer.bytes[0] = map_{paramKey}[func];");
             codeBuilder.AppendLine();
 
-            // 序列化参数
+            // 序列化参数：任一参数写不下就整包放弃，不能发出半截数据
             for (int i = 0; i < parameters.Count; i++)
             {
                 string type = paramTypes[i];
                 string serializer = $"{char.ToUpperInvariant(type[0])}{type.Substring(1)}Serializer";
-                codeBuilder.AppendLine($"        {serializer}.Serialize({paramNames[i]}, EnsTemporaryBuffer.bytes, ref EnsTemporaryBuffer.length);");
+                codeBuilder.AppendLine($"        serializeSucceeded = serializeSucceeded && {serializer}.Serialize({paramNames[i]}, EnsTemporaryBuffer.bytes, ref EnsTemporaryBuffer.length);");
+            }
+            if (parametersIsNotNull)
+            {
+                codeBuilder.AppendLine();
+                codeBuilder.AppendLine($"        if (!serializeSucceeded) throw new Exception($\"RPC 参数序列化失败：EnsTemporaryBuffer 空间不足（已写 {{EnsTemporaryBuffer.length}} 字节），{fullName} :{method.Identifier.Text}\");");
             }
 
             // 与接收侧同名，同一 RPC 的收发次数合并计入同一个计数器
