@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Utils;
 
 // 位流：字节内从 bit0 起填，先写的占低位；缓冲由外部提供
@@ -8,6 +9,10 @@ public static class BitField
     private static int startBitPos;
     private static int writeBitPos;
     private static int readBitPos;
+
+    // 越界不中断：夹取到 [min,max] 后照常写，并打错误日志（同一参数限流，避免高频包刷屏）
+    private const int ClampLogInterval = 100;
+    private static readonly Dictionary<string, int> clampCounts = new Dictionary<string, int>();
 
     // index 为字节下标，写读游标同时指到该字节开头
     public static void SetBuffer(byte[] target, int index)
@@ -51,66 +56,50 @@ public static class BitField
 
     public static void WriteSByte(sbyte value, sbyte min, sbyte max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteSByte");
-#endif
-        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+        sbyte v = (sbyte)ClampSigned(value, min, max, "WriteSByte");
+        WriteBits((ulong)(v - min), BitsFor((ulong)(max - min)));
     }
 
     public static void WriteByte(byte value, byte min, byte max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteByte");
-#endif
-        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+        byte v = (byte)ClampSigned(value, min, max, "WriteByte");
+        WriteBits((ulong)(v - min), BitsFor((ulong)(max - min)));
     }
 
     public static void WriteShort(short value, short min, short max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteShort");
-#endif
-        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+        short v = (short)ClampSigned(value, min, max, "WriteShort");
+        WriteBits((ulong)(v - min), BitsFor((ulong)(max - min)));
     }
 
     public static void WriteUShort(ushort value, ushort min, ushort max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteUShort");
-#endif
-        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+        ushort v = (ushort)ClampSigned(value, min, max, "WriteUShort");
+        WriteBits((ulong)(v - min), BitsFor((ulong)(max - min)));
     }
 
     public static void WriteInt(int value, int min, int max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteInt");
-#endif
-        WriteBits((ulong)(uint)(value - min), BitsFor((ulong)(uint)(max - min)));
+        int v = (int)ClampSigned(value, min, max, "WriteInt");
+        WriteBits((ulong)(uint)(v - min), BitsFor((ulong)(uint)(max - min)));
     }
 
     public static void WriteUInt(uint value, uint min, uint max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteUInt");
-#endif
-        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+        uint v = (uint)ClampUnsigned(value, min, max, "WriteUInt");
+        WriteBits((ulong)(v - min), BitsFor((ulong)(max - min)));
     }
 
     public static void WriteLong(long value, long min, long max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteLong");
-#endif
-        WriteBits((ulong)(value - min), BitsFor((ulong)(max - min)));
+        long v = ClampSigned(value, min, max, "WriteLong");
+        WriteBits((ulong)(v - min), BitsFor((ulong)(max - min)));
     }
 
     public static void WriteULong(ulong value, ulong min, ulong max)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, "WriteULong");
-#endif
-        WriteBits(value - min, BitsFor(max - min));
+        ulong v = ClampUnsigned(value, min, max, "WriteULong");
+        WriteBits(v - min, BitsFor(max - min));
     }
 
     public static void WriteBool(bool value) => WriteBits(value ? 1UL : 0UL, 1);
@@ -118,10 +107,8 @@ public static class BitField
     // 按 step 量化：(value-min)/step 截断取下标，读回 min+下标*step
     public static void WriteFloat(float value, float min, float max, float step)
     {
-#if UNITY_EDITOR
-        RequireRange(value, min, max, step, "WriteFloat");
-#endif
-        WriteBits((ulong)(int)((value - min) / step), BitsFor(Steps(min, max, step)));
+        float v = ClampFloat(value, min, max, step, "WriteFloat");
+        WriteBits((ulong)(int)((v - min) / step), BitsFor(Steps(min, max, step)));
     }
 
     public static sbyte ReadSByte(sbyte min, sbyte max)
@@ -233,27 +220,47 @@ public static class BitField
         return bits;
     }
 
-#if UNITY_EDITOR
-    private static void RequireRange(long value, long min, long max, string name)
+    // min>max 属序列化器自身的写法错误，夹取无意义，仍抛异常；值越界一律夹取，不中断发包
+    private static long ClampSigned(long value, long min, long max, string name)
     {
         if (min > max) throw new ArgumentException($"BitField.{name} 范围非法：min={min} > max={max}");
-        if (value < min || value > max)
-            throw new ArgumentOutOfRangeException(name, value, $"BitField.{name} 值越界，应在 [{min},{max}]");
+        if (value >= min && value <= max) return value;
+        LogClamped(name, min, max, value, value < min ? min : max);
+        return value < min ? min : max;
     }
 
-    private static void RequireRange(ulong value, ulong min, ulong max, string name)
+    private static ulong ClampUnsigned(ulong value, ulong min, ulong max, string name)
     {
         if (min > max) throw new ArgumentException($"BitField.{name} 范围非法：min={min} > max={max}");
-        if (value < min || value > max)
-            throw new ArgumentOutOfRangeException(name, value, $"BitField.{name} 值越界，应在 [{min},{max}]");
+        if (value >= min && value <= max) return value;
+        LogClamped(name, min, max, value, value < min ? min : max);
+        return value < min ? min : max;
     }
 
-    private static void RequireRange(float value, float min, float max, float step, string name)
+    // NaN 无法比较大小，按区间下限处理
+    private static float ClampFloat(float value, float min, float max, float step, string name)
     {
         if (min > max) throw new ArgumentException($"BitField.{name} 范围非法：min={min} > max={max}");
         if (step <= 0f) throw new ArgumentException($"BitField.{name} 步长必须为正：step={step}");
-        if (value < min || value > max)
-            throw new ArgumentOutOfRangeException(name, value, $"BitField.{name} 值越界，应在 [{min},{max}]");
+        if (float.IsNaN(value))
+        {
+            LogClamped(name, min, max, double.NaN, min);
+            return min;
+        }
+        if (value >= min && value <= max) return value;
+        LogClamped(name, min, max, value, value < min ? min : max);
+        return value < min ? min : max;
     }
-#endif
+
+    private static string ClampKey(string name, double min, double max) => name + "|" + min + "|" + max;
+
+    private static void LogClamped(string name, double min, double max, double value, double clamped)
+    {
+        string key = ClampKey(name, min, max);
+        clampCounts.TryGetValue(key, out int count);
+        count++;
+        clampCounts[key] = count;
+        if (count != 1 && count % ClampLogInterval != 0) return;
+        Debug.LogError($"[BitField.{name}] 值 {value} 超出 [{min},{max}]，已夹取为 {clamped}（同范围累计第 {count} 次）");
+    }
 }
