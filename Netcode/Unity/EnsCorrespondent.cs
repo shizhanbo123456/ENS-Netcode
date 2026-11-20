@@ -38,6 +38,7 @@ public class EnsCorrespondent :MonoBehaviour
     public int StriveKeyResendCount = 3;
 
     [Space]
+    public bool EnableBitTransform = false;
     public bool DevelopmentDebug = true;
 
     [Space]
@@ -78,6 +79,7 @@ public class EnsCorrespondent :MonoBehaviour
             Debug.Log($"Use default transport:{defaultProtocol}");
         }
 
+        EnsInstance.enableBitTransform = EnableBitTransform;
         EnsInstance.DevelopmentDebug = DevelopmentDebug;
 
         EnsInstance.ReliableKeyExistTime = KeyExistTime;

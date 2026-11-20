@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 public class EnsInstance
 {
-    public static bool enableBitTransform=true;
+    public static bool enableBitTransform=false;
 
 #if UNITY_2017_1_OR_NEWER
     public static EnsCorrespondent Corr;
