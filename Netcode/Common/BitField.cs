@@ -104,11 +104,12 @@ public static class BitField
 
     public static void WriteBool(bool value) => WriteBits(value ? 1UL : 0UL, 1);
 
-    // 按 step 量化：(value-min)/step 截断取下标，读回 min+下标*step
+    // 按 step 就近取整量化，读回 min+下标*step；截断会让量化值单向偏小，接收端表现成来回晃
     public static void WriteFloat(float value, float min, float max, float step)
     {
         float v = ClampFloat(value, min, max, step, "WriteFloat");
-        WriteBits((ulong)(int)((v - min) / step), BitsFor(Steps(min, max, step)));
+        long index = (long)Math.Round((v - min) / step, MidpointRounding.AwayFromZero);
+        WriteBits((ulong)index, BitsFor(Steps(min, max, step)));
     }
 
     public static sbyte ReadSByte(sbyte min, sbyte max)
