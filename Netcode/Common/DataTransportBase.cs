@@ -220,21 +220,6 @@ public abstract class DataTransportBase//具有信息收发功能
     }
     #endregion
 }
-public readonly struct Segment
-{
-    public int StartIndex { get; }
-    public int Length { get; }
-
-    public Segment(int startIndex, int length)
-    {
-        StartIndex = startIndex;
-        Length = length;
-    }
-    public override string ToString()
-    {
-        return StartIndex + " " + Length;
-    }
-}
 public struct MessageReader
 {
     public const int BodyOffset = 3;
