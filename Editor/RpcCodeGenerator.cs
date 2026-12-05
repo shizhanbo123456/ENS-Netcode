@@ -240,13 +240,22 @@ internal static class RpcCodeGeneratorCore
         return types;
     }
 
+    private static string TypeDisplayName(ITypeSymbol type)
+    {
+        string name = type.Name;
+        if (!string.IsNullOrEmpty(name)) return name;
+        // 符号无法解析时（例如扫描环境缺少 UnityEngine 程序集）退回显示名
+        name = type.ToDisplayString();
+        return string.IsNullOrEmpty(name) ? "object" : name;
+    }
+
     private static string TypeName(ITypeSymbol type)
     {
         if (type is IArrayTypeSymbol array)
             return TypeName(array.ElementType) + "[" + new string(',', array.Rank - 1) + "]";
 
         var named = type as INamedTypeSymbol;
-        if (named == null) return "global::" + type.Name;
+        if (named == null) return "global::" + TypeDisplayName(type);
 
         string name;
         bool keyword = true;
@@ -265,12 +274,15 @@ internal static class RpcCodeGeneratorCore
             case SpecialType.System_Single: name = "float"; break;
             case SpecialType.System_Double: name = "double"; break;
             case SpecialType.System_String: name = "string"; break;
-            default: name = named.Name; keyword = false; break;
+            default: name = TypeDisplayName(type); keyword = false; break;
         }
 
         if (keyword) return name;
-        if (named.ContainingNamespace == null || named.ContainingNamespace.IsGlobalNamespace)
-            return "global::" + name;
+        // 全局类型和 UnityEngine 类型统一输出为非限定名：
+        // Unity 下由生成文件的 `using UnityEngine;` 解析，非 Unity 下走全局类型定义。
+        if (named.ContainingNamespace == null || named.ContainingNamespace.IsGlobalNamespace ||
+            named.ContainingNamespace.ToDisplayString() == "UnityEngine")
+            return name;
         return "global::" + named.ContainingNamespace.ToDisplayString() + "." + name;
     }
 
@@ -292,7 +304,7 @@ internal static class RpcCodeGeneratorCore
             case SpecialType.System_Double: return "DoubleSerializer";
             case SpecialType.System_String: return "StringSerializer";
         }
-        return type.Name + "Serializer";
+        return TypeDisplayName(type) + "Serializer";
     }
 
     private static string Render(string className, IEnumerable<RpcSignature> invokes,
@@ -303,6 +315,9 @@ internal static class RpcCodeGeneratorCore
         sb.AppendLine("// 由 Ens > Generate Rpc Code 生成，请勿手动修改。");
         sb.AppendLine("// </auto-generated>");
         sb.AppendLine("using System;");
+        sb.AppendLine("#if UNITY_2017_1_OR_NEWER");
+        sb.AppendLine("using UnityEngine;");
+        sb.AppendLine("#endif");
         sb.AppendLine();
         sb.Append("public static partial class ").AppendLine(className);
         sb.AppendLine("{");
