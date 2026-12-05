@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Unity.Profiling;
 
-// ENS 的性能计数器。对外只认字符串：生成的代码调用 CountInvoke("类名 :函数名")，
-// 本类不认识任何具体的远程调用函数，所以加函数既不用改这里，也不用改 Profiler 模块。
+// ENS 的性能计数器。对外只认字符串；当前静态 RPC 未接入 CountInvoke，
+// 仅为后续统计保留。本类不认识任何具体的远程调用函数。
 public static class EnsProfilerCounters
 {
     public const string CategoryName = "ENS";

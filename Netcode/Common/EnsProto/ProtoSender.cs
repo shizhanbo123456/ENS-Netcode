@@ -89,18 +89,6 @@ namespace Ens.ProtoFormat
             MessageBody_F_SCSerializer.Deserialize,
             (v, d) => { v.delivery = d; return v; });
 
-        public static readonly ProtoSender<MessageBody_f_CS> csf = new(
-            MessageBody_f_CSSerializer.GetLength,
-            MessageBody_f_CSSerializer.Serialize,
-            MessageBody_f_CSSerializer.Deserialize,
-            (v, d) => { v.delivery = d; return v; });
-
-        public static readonly ProtoSender<MessageBody_f_SC> scf = new(
-            MessageBody_f_SCSerializer.GetLength,
-            MessageBody_f_SCSerializer.Serialize,
-            MessageBody_f_SCSerializer.Deserialize,
-            (v, d) => { v.delivery = d; return v; });
-
         public static readonly ProtoSender<MessageBody_H_CS> csH = new(
             MessageBody_H_CSSerializer.GetLength,
             MessageBody_H_CSSerializer.Serialize,

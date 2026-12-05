@@ -25,7 +25,4 @@ public static class Header
 
     public const byte Rcs = 82;
     public const byte Rsc = 82;
-
-    public const byte fcs = 102;
-    public const byte fsc = 102;
 }

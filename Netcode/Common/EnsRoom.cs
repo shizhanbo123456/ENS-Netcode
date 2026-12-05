@@ -81,11 +81,11 @@ public class EnsRoom
     {
         conn.Send(delivery, body, proto);
     }
-    internal protected void Broadcast<TBody>(Delivery delivery, TBody body, ProtoSender<TBody> proto) where TBody : struct
+    internal void Broadcast<TBody>(Delivery delivery, TBody body, ProtoSender<TBody> proto) where TBody : struct
     {
         foreach (var i in ClientConnections.Values) i.Send(delivery, body, proto);
     }
-    internal protected void Broadcast<TBody>(int ignore, Delivery delivery, TBody body, ProtoSender<TBody> proto) where TBody : struct
+    internal void Broadcast<TBody>(int ignore, Delivery delivery, TBody body, ProtoSender<TBody> proto) where TBody : struct
     {
         foreach (var i in ClientConnections.Values) 
             if (i.ClientId != ignore) 

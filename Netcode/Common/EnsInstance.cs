@@ -7,7 +7,6 @@ public class EnsInstance
 
 #if UNITY_2017_1_OR_NEWER
     public static EnsCorrespondent Corr;
-    public static EnsSpawner EnsSpawner;
 #endif
 
     public static short LocalClientId = -1;

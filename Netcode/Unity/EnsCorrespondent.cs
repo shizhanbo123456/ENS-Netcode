@@ -125,32 +125,13 @@ public class EnsCorrespondent :MonoBehaviour
     }
     private void Update()
     {
-        if (networkMode != NetworkMode.None)
-        {
-            foreach (var p in EnsNetworkObjectManager.GetPriority().ToArray())//创建副本避免因修改产生错误
-            {
-                EnsNetworkObjectManager.Update(p);
-                // ManagedUpdate 可能通过业务回调关闭当前网络连接。
-                if (networkMode == NetworkMode.None || Client == null) break;
-                Client.FlushSendBuffer();
-            }
-            if (networkMode != NetworkMode.None) UpdateServerAndClient();
-        }
+        if (networkMode != NetworkMode.None) UpdateServerAndClient();
         Loop.LoopCommon();
         Loop.LoopClient();
     }
     protected virtual void FixedUpdate()
     {
-        if (networkMode != NetworkMode.None)
-        {
-            foreach (var p in EnsNetworkObjectManager.GetFixedPriority().ToArray())//创建副本避免因修改产生错误
-            {
-                EnsNetworkObjectManager.FixedUpdate(p);
-                // FixedManagedUpdate 同样可能触发 ShutDown。
-                if (networkMode == NetworkMode.None || Client == null) break;
-                Client.FlushSendBuffer();
-            }
-        }
+        // 物体级 ManagedUpdate 已移除；网络刷新统一在 Update 中完成
     }
     public void StartHost()
     {

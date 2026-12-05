@@ -1,92 +1,49 @@
-每次会把下列各语句合并，并用*分隔，一起发送
+每帧把下列各语句合并，用 3 个 0xFE 分隔后一起发送
 
 (byte messageHeader)(ushort delivery){body}(2byte messageLength)
-messageLength有特殊编码
-messageType和messageLength都必定不包含Separator
+messageLength 有特殊编码，保证不含 0xFE
+messageType 同样不含 0xFE
 
+Body 结构：
 
-Body部分消息结构
+F = 70
+>> 服务器接收（客户端 → 服务器，ServerRpc）
+(ushort rpcId)(byte paramLen)(bytes param)
 
-E:
->>客户端接收                事件
-(byte eventId)(short clientId)                                 //eventId    ==1 OnClientConnect  ==2 OnClientDisconnect
+>> 客户端接收（服务器 → 客户端，ClientRpc）
+(ushort rpcId)(byte paramLen)(bytes param)
 
-C:
->>客户端接收                分配Id
-(short Clientid)
+说明：rpcId 由「声明类型全名 + 函数名 + 业务参数类型」哈希得到；
+服务器监听器首参 clientId 不写入包，由服务器在分发时补上；
+服务器调用 ClientRpc 时 roomId 不写入包，用于选择目标房间。
 
-A:
->>服务器接收
-(short clientId)         设置房主权限
+C = 67
+>> 客户端接收：分配客户端 id
+(short clientId)
 
->>客户端接收
+A = 65
+>> 服务器接收：设置房主
+(short clientId)
+>> 客户端接收：房主状态
 (bool authorityActive)
 
-
-F:
->>服务器接收                函数调用
-(short NOMObjectId)(byte func)(bytes param)(short target)      //param为原始参数字节，长度与格式由 func 决定
-
->>客户端接收                函数调用
-(short NOMObjectId)(byte func)(bytes param)                    //param为原始参数字节，长度与格式由 func 决定
-
-
-f:
->>服务器接收                创建物体
-(short sendto)(bool false)(short collectionId)(string param)(short behaviourCount)
-(short sendto)(bool true)(short collectionId)(string param)(short idStart)
-
->>客户端接收                创建物体
-(bool false)(short collectionId)(string param)(short idStart)
-(bool true)(short collectionId)(string param)(short idStart)
-
-
-H:
->>服务器接收                心跳检测
+H = 72
+>> 双向：心跳，回显客户端毫秒时间戳
 (int clientMillisecond)
 
->>客户端接收                心跳检测
-(int clientMillisecond)
+D = 68
+>> 双向：断开连接，无 body
 
-D
->>服务器接收
-  //无消息体，断开连接
+R = 82
+>> 服务器接收：type=0 创建房间 / 1 离开房间 / 2 加入房间（param=房间号）
+(byte type)[int param]
+>> 客户端接收：param 为房间号，-1 表示失败
+(byte type)[int param]
 
->>客户端接收
- //无消息体，断开连接
-
-
-R:
->>服务器接收
-(byte type)[int param]           //type=0:创建房间  type=1:离开房间  type=2:加入房间（参数=房间号）
-
->>客户端接收
-(byte type)[int param]           //type=0:创建房间（参数=房间号，-1为失败）  type=1:离开房间  type=2:加入房间（参数=房间号，-1=失败）
-
-
-Q:
->>服务器接收
-(string header)(string content)
-
->>客户端接收
-(string header)(string content)
-
-
-M:
->>服务器接收
+M = 77 / N = 78
+>> 房间事件 / 客户端事件
 (int type)(string content)
 
->>客户端接收
-(int type)(string content)
-
-
-N:
->>服务器接收
-(int type)(string content)
-
->>客户端接收
-(int type)(string content)
-
-
->>广播
-,key1:value1,key2:value2,
+E = 69
+>> 客户端接收：客户端进出房间事件
+(byte eventId)(short clientId)

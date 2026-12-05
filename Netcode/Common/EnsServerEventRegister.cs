@@ -13,7 +13,6 @@ public class EnsServerEventRegister
         Server_H();
         Server_D();
         Server_F();
-        Server_f();
         Server_R();
         Server_M();
         Server_N();
@@ -53,92 +52,11 @@ public class EnsServerEventRegister
     }
     protected static void Server_F()
     {
-        MessageHandlerServer.Regist(Header.Fcs,(conn, b, s) =>
+        // 客户端 → 服务器：静态 ServerRpc。服务器监听器首参自动补来源 clientId
+        MessageHandlerServer.Regist(Header.Fcs, (conn, b, s) =>
         {
-            if (conn.room == null) return;
             var body = Pkt.csF.FromSegment(b, s);
-            SendTo to = SendTo.To(body.target);
-            Delivery delivery = DeliverySource.IdToDelivery(body.delivery);
-            var outBody = new MessageBody_F_SC { NOMObjectId = body.NOMObjectId, func = body.func, param = body.param };
-            if (to == SendTo.Everyone)
-            {
-                conn.room.Broadcast(delivery, outBody, Pkt.scF);
-            }
-            else if (to == SendTo.ExcludeSender)
-            {
-                conn.room.Broadcast(conn.ClientId, delivery, outBody, Pkt.scF);
-            }
-            else if (to == SendTo.RoomOwner)
-            {
-                conn.room.PTP(conn.room.CurrentAuthorityAt, delivery, outBody, Pkt.scF);
-            }
-            else if (to == SendTo.Server)
-            {
-                InvokeServerRpcLocal(body);
-            }
-            else
-            {
-                conn.room.PTP(to.Target, delivery, outBody, Pkt.scF);
-            }
-        });
-    }
-    private static void InvokeServerRpcLocal(MessageBody_F_CS body)
-    {
-        EnsBehaviour obj = EnsNetworkObjectManager.GetObject(body.NOMObjectId);
-        if (obj == null)
-        {
-            if (EnsInstance.DevelopmentDebug) UnityEngine.Debug.LogError("未找到id为" + body.NOMObjectId + "的物体");
-            return;
-        }
-        if (!obj.InvokeFunc(body.func, body.param.data, body.param.segment))
-        {
-            UnityEngine.Debug.LogError("检测到未注册的函数");
-            Utils.Debug.PrintBytes(body.param.data, body.param.segment);
-        }
-    }
-    protected static void Server_f()
-    {
-        //物体Id同步
-        MessageHandlerServer.Regist(Header.fcs,(conn, b, s) =>
-        {
-            if (conn.room == null) return;
-            var body = Pkt.csf.FromSegment(b, s);
-            Delivery delivery = DeliverySource.IdToDelivery(body.delivery);
-
-            short idStart = body.idStart ?? 0;
-            if (!body.spawnMode)
-            {
-                //createdID+=behaviourCount,idStart=createdID
-                idStart = conn.room.CreatedId;
-                conn.room.CreatedId += body.behaviourCount ?? 0;
-            }
-            var outBody = new MessageBody_f_SC { spawnMode = body.spawnMode, collectionId = body.collectionId, param = body.param, idStart = idStart };
-            SendTo to = SendTo.To(body.sendto);
-            if (to == SendTo.Everyone)
-            {
-                conn.room.Broadcast(delivery, outBody, Pkt.scf);
-            }
-            else if (to == SendTo.ExcludeSender)
-            {
-                conn.room.Broadcast(conn.ClientId, delivery, outBody, Pkt.scf);
-            }
-            else if (to == SendTo.RoomOwner)
-            {
-                conn.room.PTP(conn.room.CurrentAuthorityAt, delivery, outBody, Pkt.scf);
-            }
-            else if (to == SendTo.Server)
-            {
-                //只在服务器本地生成
-                if (EnsInstance.EnsSpawner != null)
-                {
-                    if (outBody.spawnMode) EnsInstance.EnsSpawner.RespawnCheckLocal(outBody.collectionId, outBody.param, outBody.idStart);
-                    else EnsInstance.EnsSpawner.CreateLocal(outBody.collectionId, outBody.param, outBody.idStart);
-                }
-            }
-            else
-            {
-                conn.room.PTP(to.Target, delivery, outBody, Pkt.scf);
-            }
+            RpcWire.DispatchServer(conn.ClientId, body.rpcId, body.param.data, body.param.segment);
         });
     }
     protected static void Server_R()

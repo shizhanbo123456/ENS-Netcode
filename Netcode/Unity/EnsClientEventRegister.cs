@@ -17,7 +17,6 @@ public class EnsClientEventRegister
         Client_H();
         Client_D();
         Client_F();
-        Client_f();
         Client_R();
         Client_M();
         Client_N();
@@ -79,29 +78,11 @@ public class EnsClientEventRegister
     }
     protected static void Client_F()
     {
-        MessageHandlerClient.Regist(Header.Fsc,(b,s) =>
+        // 服务器 → 客户端：静态 ClientRpc
+        MessageHandlerClient.Regist(Header.Fsc, (b, s) =>
         {
             var body = Pkt.scF.FromSegment(b, s);
-            EnsBehaviour obj = EnsNetworkObjectManager.GetObject(body.NOMObjectId);
-            if (obj == null)
-            {
-                if (EnsInstance.DevelopmentDebug) Debug.LogError("未找到id为" + body.NOMObjectId + "的物体");
-                return;
-            }
-            if(!obj.InvokeFunc(body.func, body.param.data, body.param.segment))
-            {
-                Debug.LogError("检测到未注册的函数");
-                Utils.Debug.PrintBytes(body.param.data, body.param.segment);
-            }
-        });
-    }
-    protected static void Client_f()
-    {
-        MessageHandlerClient.Regist(Header.fsc,(b, s) =>
-        {
-            var body = Pkt.scf.FromSegment(b, s);
-            if(body.spawnMode)EnsInstance.EnsSpawner.RespawnCheckLocal(body.collectionId, body.param, body.idStart);
-            else EnsInstance.EnsSpawner.CreateLocal(body.collectionId, body.param, body.idStart);
+            RpcWire.DispatchClient(body.rpcId, body.param.data, body.param.segment);
         });
     }
     protected static void Client_R()
