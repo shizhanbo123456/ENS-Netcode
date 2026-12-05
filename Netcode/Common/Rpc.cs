@@ -10,7 +10,8 @@ internal delegate void RpcParamWriter(byte[] buffer, ref int index);
 /// <summary>
 /// ClientRpc / ServerRpc 的公共底层：
 /// - 用显式 byte rpcId 标识远程函数，两端按同一 byte 查监听器
-/// - 客户端调用不带 roomId；服务器调用和服务器侧处理器带 roomId
+/// - ClientRpc 由服务器调用并带 roomId，广播到指定房间；ServerRpc 由客户端调用且不带 roomId，发往服务器
+/// - 服务器侧监听器带 clientId 与 roomId；客户端侧监听器只有业务参数
 /// - 用现有 *Serializer 静态类做参数序列化（反射解析一次后缓存为强类型委托）
 /// </summary>
 internal static class RpcWire
@@ -131,7 +132,7 @@ internal static class RpcWire
 
     #endregion
 
-    #region 打包 / 发送 / 本地调用
+    #region 打包 / 发送
 
     private static byte[] BeginPack(byte rpcId, out int index)
     {
@@ -175,24 +176,6 @@ internal static class RpcWire
 #endif
     }
 
-    private static void InvokeServerLocal(int roomId, byte rpcId, RpcParamWriter writer)
-    {
-        byte[] buffer = BeginPack(rpcId, out int index);
-        try
-        {
-            writer(buffer, ref index);
-            var segment = Pack(buffer, index);
-            if (ServerListeners.TryGetValue(rpcId, out ServerListenerEntry entry))
-                entry.Run(-1, roomId, buffer, segment);
-            else
-                Utils.Debug.LogWarning($"ServerRpc 没有注册监听器：rpcId={rpcId}");
-        }
-        finally
-        {
-            BytesPool.ReturnBuffer(buffer);
-        }
-    }
-
     private static void SendClientRpc(int roomId, byte rpcId, Delivery delivery, RpcParamWriter writer)
     {
         SortedDictionary<int, EnsRoom> rooms = EnsRoomManager.Instance == null ? null : EnsRoomManager.Instance.rooms;
@@ -211,22 +194,6 @@ internal static class RpcWire
                 param = (buffer, Pack(buffer, index))
             };
             room.Broadcast(delivery, body, Pkt.scF);
-        }
-        finally
-        {
-            BytesPool.ReturnBuffer(buffer);
-        }
-    }
-
-    private static void InvokeClientLocal(byte rpcId, RpcParamWriter writer)
-    {
-        byte[] buffer = BeginPack(rpcId, out int index);
-        try
-        {
-            writer(buffer, ref index);
-            var segment = Pack(buffer, index);
-            if (ClientListeners.TryGetValue(rpcId, out ListenerEntry entry)) entry.Run(buffer, segment);
-            else Utils.Debug.LogWarning($"ClientRpc 没有注册监听器：rpcId={rpcId}");
         }
         finally
         {
@@ -483,27 +450,6 @@ internal static class RpcWire
     internal static void CallServer<T1, T2, T3, T4, T5, T6>(byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6, Delivery delivery)
         => SendServerRpc(id, delivery, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); Write(p5, b, ref i); Write(p6, b, ref i); });
 
-    internal static void CallServerLocal(int roomId, byte id, Action func)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { });
-
-    internal static void CallServerLocal<T1>(int roomId, byte id, Action<T1> func, T1 p1)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); });
-
-    internal static void CallServerLocal<T1, T2>(int roomId, byte id, Action<T1, T2> func, T1 p1, T2 p2)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); });
-
-    internal static void CallServerLocal<T1, T2, T3>(int roomId, byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); });
-
-    internal static void CallServerLocal<T1, T2, T3, T4>(int roomId, byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); });
-
-    internal static void CallServerLocal<T1, T2, T3, T4, T5>(int roomId, byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); Write(p5, b, ref i); });
-
-    internal static void CallServerLocal<T1, T2, T3, T4, T5, T6>(int roomId, byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6)
-        => InvokeServerLocal(roomId, id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); Write(p5, b, ref i); Write(p6, b, ref i); });
-
     internal static void CallClient(int roomId, byte id, Action func, Delivery delivery)
         => SendClientRpc(roomId, id, delivery, delegate(byte[] b, ref int i) { });
 
@@ -525,100 +471,57 @@ internal static class RpcWire
     internal static void CallClient<T1, T2, T3, T4, T5, T6>(int roomId, byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6, Delivery delivery)
         => SendClientRpc(roomId, id, delivery, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); Write(p5, b, ref i); Write(p6, b, ref i); });
 
-    internal static void CallClientLocal(byte id, Action func)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { });
-
-    internal static void CallClientLocal<T1>(byte id, Action<T1> func, T1 p1)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); });
-
-    internal static void CallClientLocal<T1, T2>(byte id, Action<T1, T2> func, T1 p1, T2 p2)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); });
-
-    internal static void CallClientLocal<T1, T2, T3>(byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); });
-
-    internal static void CallClientLocal<T1, T2, T3, T4>(byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); });
-
-    internal static void CallClientLocal<T1, T2, T3, T4, T5>(byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); Write(p5, b, ref i); });
-
-    internal static void CallClientLocal<T1, T2, T3, T4, T5, T6>(byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6)
-        => InvokeClientLocal(id, delegate(byte[] b, ref int i) { Write(p1, b, ref i); Write(p2, b, ref i); Write(p3, b, ref i); Write(p4, b, ref i); Write(p5, b, ref i); Write(p6, b, ref i); });
-
     #endregion
 }
 
 /// <summary>
 /// 服务器 → 客户端。用 byte id 标识目标函数。
-/// 客户端 Invoke 不带 roomId，只本地执行；服务器 Invoke 必须带 roomId。
+/// 仅服务器可调用：Invoke 必须带 roomId，广播到指定房间的全部客户端。
 /// 客户端 AddListener/RemoveListener 按 byte id 注册，处理器只有业务参数。
 /// </summary>
 public static class ClientRpc
 {
     public static void AddListener(byte id, Action func) => RpcWire.AddClient(id, func);
-    public static void RemoveListener(byte id) => RpcWire.RemoveClient(id);
-    public static void Invoke(byte id, Action func, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func);
-    public static void Invoke(int roomId, byte id, Action func, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, delivery);
-
     public static void AddListener<T1>(byte id, Action<T1> func) => RpcWire.AddClient(id, func);
-    public static void Invoke<T1>(byte id, Action<T1> func, T1 p1, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func, p1);
-    public static void Invoke<T1>(int roomId, byte id, Action<T1> func, T1 p1, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, delivery);
-
     public static void AddListener<T1, T2>(byte id, Action<T1, T2> func) => RpcWire.AddClient(id, func);
-    public static void Invoke<T1, T2>(byte id, Action<T1, T2> func, T1 p1, T2 p2, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func, p1, p2);
-    public static void Invoke<T1, T2>(int roomId, byte id, Action<T1, T2> func, T1 p1, T2 p2, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, delivery);
-
     public static void AddListener<T1, T2, T3>(byte id, Action<T1, T2, T3> func) => RpcWire.AddClient(id, func);
-    public static void Invoke<T1, T2, T3>(byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func, p1, p2, p3);
-    public static void Invoke<T1, T2, T3>(int roomId, byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, delivery);
-
     public static void AddListener<T1, T2, T3, T4>(byte id, Action<T1, T2, T3, T4> func) => RpcWire.AddClient(id, func);
-    public static void Invoke<T1, T2, T3, T4>(byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func, p1, p2, p3, p4);
-    public static void Invoke<T1, T2, T3, T4>(int roomId, byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, p4, delivery);
-
     public static void AddListener<T1, T2, T3, T4, T5>(byte id, Action<T1, T2, T3, T4, T5> func) => RpcWire.AddClient(id, func);
-    public static void Invoke<T1, T2, T3, T4, T5>(byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func, p1, p2, p3, p4, p5);
-    public static void Invoke<T1, T2, T3, T4, T5>(int roomId, byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, p4, p5, delivery);
-
     public static void AddListener<T1, T2, T3, T4, T5, T6>(byte id, Action<T1, T2, T3, T4, T5, T6> func) => RpcWire.AddClient(id, func);
-    public static void Invoke<T1, T2, T3, T4, T5, T6>(byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6, Delivery delivery = Delivery.Reliable) => RpcWire.CallClientLocal(id, func, p1, p2, p3, p4, p5, p6);
+
+    public static void RemoveListener(byte id) => RpcWire.RemoveClient(id);
+
+    public static void Invoke(int roomId, byte id, Action func, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, delivery);
+    public static void Invoke<T1>(int roomId, byte id, Action<T1> func, T1 p1, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, delivery);
+    public static void Invoke<T1, T2>(int roomId, byte id, Action<T1, T2> func, T1 p1, T2 p2, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, delivery);
+    public static void Invoke<T1, T2, T3>(int roomId, byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, delivery);
+    public static void Invoke<T1, T2, T3, T4>(int roomId, byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, p4, delivery);
+    public static void Invoke<T1, T2, T3, T4, T5>(int roomId, byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, p4, p5, delivery);
     public static void Invoke<T1, T2, T3, T4, T5, T6>(int roomId, byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6, Delivery delivery = Delivery.Reliable) => RpcWire.CallClient(roomId, id, func, p1, p2, p3, p4, p5, p6, delivery);
 }
 
 /// <summary>
 /// 客户端 → 服务器。用 byte id 标识目标函数。
-/// 客户端 Invoke 不带 roomId，服务器按连接所在房间补 roomId；服务器 Invoke 必须带 roomId。
+/// 仅客户端可调用：Invoke 不带 roomId，服务器按连接所在房间补 roomId。
 /// 服务器 AddListener/RemoveListener 按 byte id 注册，处理器首参 clientId、次参 roomId。
 /// </summary>
 public static class ServerRpc
 {
     public static void AddListener(byte id, Action<short, int> func) => RpcWire.AddServer(id, func);
-    public static void RemoveListener(byte id) => RpcWire.RemoveServer(id);
-    public static void Invoke(byte id, Action func, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, delivery);
-    public static void Invoke(int roomId, byte id, Action func, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func);
-
     public static void AddListener<T1>(byte id, Action<short, int, T1> func) => RpcWire.AddServer(id, func);
-    public static void Invoke<T1>(byte id, Action<T1> func, T1 p1, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, delivery);
-    public static void Invoke<T1>(int roomId, byte id, Action<T1> func, T1 p1, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func, p1);
-
     public static void AddListener<T1, T2>(byte id, Action<short, int, T1, T2> func) => RpcWire.AddServer(id, func);
-    public static void Invoke<T1, T2>(byte id, Action<T1, T2> func, T1 p1, T2 p2, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, delivery);
-    public static void Invoke<T1, T2>(int roomId, byte id, Action<T1, T2> func, T1 p1, T2 p2, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func, p1, p2);
-
     public static void AddListener<T1, T2, T3>(byte id, Action<short, int, T1, T2, T3> func) => RpcWire.AddServer(id, func);
-    public static void Invoke<T1, T2, T3>(byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, delivery);
-    public static void Invoke<T1, T2, T3>(int roomId, byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func, p1, p2, p3);
-
     public static void AddListener<T1, T2, T3, T4>(byte id, Action<short, int, T1, T2, T3, T4> func) => RpcWire.AddServer(id, func);
-    public static void Invoke<T1, T2, T3, T4>(byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, p4, delivery);
-    public static void Invoke<T1, T2, T3, T4>(int roomId, byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func, p1, p2, p3, p4);
-
     public static void AddListener<T1, T2, T3, T4, T5>(byte id, Action<short, int, T1, T2, T3, T4, T5> func) => RpcWire.AddServer(id, func);
-    public static void Invoke<T1, T2, T3, T4, T5>(byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, p4, p5, delivery);
-    public static void Invoke<T1, T2, T3, T4, T5>(int roomId, byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func, p1, p2, p3, p4, p5);
-
     public static void AddListener<T1, T2, T3, T4, T5, T6>(byte id, Action<short, int, T1, T2, T3, T4, T5, T6> func) => RpcWire.AddServer(id, func);
+
+    public static void RemoveListener(byte id) => RpcWire.RemoveServer(id);
+
+    public static void Invoke(byte id, Action func, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, delivery);
+    public static void Invoke<T1>(byte id, Action<T1> func, T1 p1, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, delivery);
+    public static void Invoke<T1, T2>(byte id, Action<T1, T2> func, T1 p1, T2 p2, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, delivery);
+    public static void Invoke<T1, T2, T3>(byte id, Action<T1, T2, T3> func, T1 p1, T2 p2, T3 p3, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, delivery);
+    public static void Invoke<T1, T2, T3, T4>(byte id, Action<T1, T2, T3, T4> func, T1 p1, T2 p2, T3 p3, T4 p4, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, p4, delivery);
+    public static void Invoke<T1, T2, T3, T4, T5>(byte id, Action<T1, T2, T3, T4, T5> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, p4, p5, delivery);
     public static void Invoke<T1, T2, T3, T4, T5, T6>(byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6, Delivery delivery = Delivery.Reliable) => RpcWire.CallServer(id, func, p1, p2, p3, p4, p5, p6, delivery);
-    public static void Invoke<T1, T2, T3, T4, T5, T6>(int roomId, byte id, Action<T1, T2, T3, T4, T5, T6> func, T1 p1, T2 p2, T3 p3, T4 p4, T5 p5, T6 p6, Delivery delivery = Delivery.Reliable) => RpcWire.CallServerLocal(roomId, id, func, p1, p2, p3, p4, p5, p6);
 }

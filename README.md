@@ -38,12 +38,12 @@ ServerRpc.Invoke<int>(ReportScore, 100);
 
 | 调用 / 处理器位置 | 是否带 roomId | 说明 |
 |---|---|---|
-| 服务器 `ClientRpc.Invoke(roomId, id, ...)` | 必须带 | 明确指定目标房间；房间不存在则报错不发送 |
-| 服务器 `ServerRpc.Invoke(roomId, id, ...)` | 必须带 | 服务器本地直接触发监听器 |
+| 服务器 `ClientRpc.Invoke(roomId, id, ...)` | 必须带 | 广播到指定房间；房间不存在则报错不发送 |
 | 服务器 `ServerRpc.AddListener(id, (short clientId, int roomId, ...) => ...)` | 必须接收 | `roomId` 由服务器按连接所在房间补入，客户端不传 |
-| 客户端 `ClientRpc.Invoke(id, ...)` | 不带 | 只本地执行监听器，不走网络 |
-| 客户端 `ServerRpc.Invoke(id, ...)` | 不带 | 默认只能在自己所在房间 |
+| 客户端 `ServerRpc.Invoke(id, ...)` | 不带 | 发往服务器，默认只能在自己所在房间 |
 | 客户端 `ClientRpc.AddListener(id, ...)` | 不带 | 处理器只有业务参数 |
+
+`ClientRpc.Invoke` 只由服务器调用，`ServerRpc.Invoke` 只由客户端调用；两侧的另一半只负责注册监听器。
 
 ---
 
@@ -52,7 +52,6 @@ ServerRpc.Invoke<int>(ReportScore, 100);
 | 调用侧 | API | 说明 |
 |---|---|---|
 | 服务器 | `ClientRpc.Invoke(roomId, id, ...)` | 广播给 `roomId` 房间内全部客户端 |
-| 客户端 | `ClientRpc.Invoke(id, ...)` | 本地执行已注册监听器，不走网络 |
 | 客户端 | `ClientRpc.AddListener(id, func)` / `RemoveListener(id)` | 按 `byte id` 注册 / 注销 |
 
 ---
@@ -62,7 +61,6 @@ ServerRpc.Invoke<int>(ReportScore, 100);
 | 调用侧 | API | 说明 |
 |---|---|---|
 | 客户端 | `ServerRpc.Invoke(id, ...)` | 发送到服务器，不带 `roomId` |
-| 服务器 | `ServerRpc.Invoke(roomId, id, ...)` | 服务器本地直接触发监听器 |
 | 服务器 | `ServerRpc.AddListener(id, (short clientId, int roomId, ...) => ...)` | 首参来源客户端 id，次参房间号 |
 | 服务器 | `ServerRpc.RemoveListener(id)` | 按 `byte id` 注销 |
 
@@ -121,7 +119,7 @@ RPC 复用消息头 `F`：
 
 1. 给每个远程函数分配一个 `byte id`，两端共用同一常量定义。
 2. `ClientRpc.AddListener(func)` → `ClientRpc.AddListener(id, func)`。
-3. `ClientRpc.Invoke(func, ...)` → `ClientRpc.Invoke(id, ...)`（客户端）或 `ClientRpc.Invoke(roomId, id, ...)`（服务器）。
+3. `ClientRpc.Invoke(func, ...)` → `ClientRpc.Invoke(roomId, id, ...)`（仅服务器）。
 4. `ServerRpc.AddListener((short clientId, ...) => ...)` → `ServerRpc.AddListener(id, (short clientId, int roomId, ...) => ...)`。
-5. `ServerRpc.Invoke(func, ...)` → `ServerRpc.Invoke(id, ...)`（客户端）或 `ServerRpc.Invoke(roomId, id, ...)`（服务器本地）。
+5. `ServerRpc.Invoke(func, ...)` → `ServerRpc.Invoke(id, ...)`（仅客户端）。
 6. `RemoveListener(func)` → `RemoveListener(id)`。
