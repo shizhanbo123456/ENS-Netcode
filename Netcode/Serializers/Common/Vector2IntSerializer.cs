@@ -1,5 +1,7 @@
 using System;
+#if UNITY_2017_1_OR_NEWER
 using UnityEngine;
+#endif
 
 /// <summary>Unity Vector2Int 二维整型向量 专属序列化器</summary>
 public struct Vector2IntSerializer
