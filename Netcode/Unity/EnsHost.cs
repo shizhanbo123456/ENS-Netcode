@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -16,7 +17,7 @@ internal class EnsHost : EnsConnection
 
     internal static void Create(out EnsHost host,out ENCLocalClient client)
     {
-        if (EnsInstance.Corr.Client != null)
+        if (EnsInstance.Client != null)
         {
             Debug.LogError("[E]客户端已经启动");
             host = null;
@@ -24,9 +25,9 @@ internal class EnsHost : EnsConnection
             return;
         }
         client=new ENCLocalClient();
-        EnsInstance.Corr.Client = client;
+        EnsInstance.Client = client;
         host = new EnsHost(client);
-        EnsInstance.Corr.Host = host;
+        EnsInstance.Host = host;
     }
     internal EnsHost(ENCLocalClient client)
     {
@@ -90,3 +91,5 @@ internal class EnsHost : EnsConnection
         DeliverySource = null;
     }
 }
+
+#endif

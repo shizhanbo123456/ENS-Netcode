@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using System;
 
 /// <summary>
@@ -26,7 +27,7 @@ internal class ENCLocalClient : EnsClient
     {
         var b = BytesPool.GetBuffer(length);
         Buffer.BlockCopy(bytes, 0, b, 0, length);
-        EnsInstance.Corr.Host.ReceivedData.Write(b);
+        EnsInstance.Host.ReceivedData.Write(b);
     }
     internal override void Update()
     {
@@ -69,3 +70,5 @@ internal class ENCLocalClient : EnsClient
         DeliverySource = null;
     }
 }
+
+#endif

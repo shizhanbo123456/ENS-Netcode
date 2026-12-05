@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using Ens.ProtoFormat;
 using System;
 using System.Collections;
@@ -54,9 +55,6 @@ public class EnsCorrespondent :MonoBehaviour
     public float HeartbeatMsgInterval = 0.2f;
 
 
-    internal EnsServer Server;
-    internal EnsClient Client;
-    internal EnsHost Host;
     private bool shutdownStarted;
 
     protected virtual void OnValidate()
@@ -103,24 +101,24 @@ public class EnsCorrespondent :MonoBehaviour
     {
         if (networkMode == NetworkMode.Host)
         {
-            Server?.Update();
-            Server?.FlushSendBuffer();
+            EnsInstance.Server?.Update();
+            EnsInstance.Server?.FlushSendBuffer();
         }
         if (networkMode == NetworkMode.Host || networkMode == NetworkMode.Client)
         {
-            Client?.Update();
-            Client?.FlushSendBuffer();
+            EnsInstance.Client?.Update();
+            EnsInstance.Client?.FlushSendBuffer();
         }
     }
     public void FlushSendBufferNow()
     {
         if (networkMode == NetworkMode.Host)
         {
-            Server?.FlushSendBuffer();
+            EnsInstance.Server?.FlushSendBuffer();
         }
         if (networkMode == NetworkMode.Host || networkMode == NetworkMode.Client)
         {
-            Client?.FlushSendBuffer();
+            EnsInstance.Client?.FlushSendBuffer();
         }
     }
     private void Update()
@@ -149,8 +147,8 @@ public class EnsCorrespondent :MonoBehaviour
         shutdownStarted = false;
         networkMode = NetworkMode.Host;
         EnsHost.Create(out var host, out var client);
-        Server = new EnsServer(IPAddress.Any,Port);
-        Server.ClientConnections.Add(host.ClientId,host);
+        EnsInstance.Server = new EnsServer(IPAddress.Any,Port);
+        EnsInstance.Server.ClientConnections.Add(host.ClientId,host);
         EnsInstance.OnServerConnect.Invoke();
     }
     public void StartClient()
@@ -171,7 +169,7 @@ public class EnsCorrespondent :MonoBehaviour
             EnsInstance.ClientConnectRejected = true;
             shutdownStarted = false;
             networkMode = NetworkMode.Client;
-            Client = new EnsClient(IP, Port);
+            EnsInstance.Client = new EnsClient(IP, Port);
         }
         catch (Exception e)
         {
@@ -181,13 +179,13 @@ public class EnsCorrespondent :MonoBehaviour
     }
     public void SetServerListening(bool listening)
     {
-        if (Server == null)
+        if (EnsInstance.Server == null)
         {
             Debug.LogError("未启动服务器");
             return;
         }
-        if(listening)Server.StartListening();
-        else Server.EndListening();
+        if(listening)EnsInstance.Server.StartListening();
+        else EnsInstance.Server.EndListening();
     }
 
     public virtual void ShutDown()
@@ -198,29 +196,29 @@ public class EnsCorrespondent :MonoBehaviour
         {
             if (networkMode == NetworkMode.Client)
             {
-                if (Client != null)
+                if (EnsInstance.Client != null)
                 {
-                    Client.ShutDown();
+                    EnsInstance.Client.ShutDown();
                 }
             }
             else if (networkMode == NetworkMode.Host)
             {
-                if (Server != null)//关闭Server->关闭Host
+                if (EnsInstance.Server != null)//关闭Server->关闭Host
                 {
                     try
                     {
-                        Server.ShutDown();
+                        EnsInstance.Server.ShutDown();
                     }
                     catch (Exception e)
                     {
                         Debug.LogException(e);
                     }
                 }
-                if (Client != null)
+                if (EnsInstance.Client != null)
                 {
                     try
                     {
-                        Client.ShutDown();
+                        EnsInstance.Client.ShutDown();
                     }
                     catch (Exception e)
                     {
@@ -235,9 +233,9 @@ public class EnsCorrespondent :MonoBehaviour
         }
         finally
         {
-            Server = null;
-            Client = null;
-            Host = null;
+            EnsInstance.Server = null;
+            EnsInstance.Client = null;
+            EnsInstance.Host = null;
         }
         networkMode = NetworkMode.None;
         if (EnsInstance.ClientConnectRejected)
@@ -280,11 +278,13 @@ public class EnsCorrespondent :MonoBehaviour
     }
     private static void SendRoomMessage(byte type, int? param)
     {
-        if (EnsInstance.Corr == null || EnsInstance.Corr.Client == null)
+        if (EnsInstance.Client == null)
         {
             Debug.LogError("当前状态不能发送房间消息");
             return;
         }
-        EnsInstance.Corr.Client.Send(Delivery.Reliable, new MessageBody_R_CS { type = type, param = param }, Pkt.csR);
+        EnsInstance.Client.Send(Delivery.Reliable, new MessageBody_R_CS { type = type, param = param }, Pkt.csR);
     }
 }
+
+#endif

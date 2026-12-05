@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 #if UNITY_WEBGL
 using System;
 using System.Net;
@@ -125,4 +126,6 @@ namespace ProtocolWrapper.Protocols.WeChatUdp
         }
     }
 }
+#endif
+
 #endif

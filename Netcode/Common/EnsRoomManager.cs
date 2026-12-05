@@ -83,14 +83,14 @@ public class EnsRoomManager
     }
     protected static void TrigClientEvent(EnsConnection conn, Delivery delivery, int header, string content)
     {
-        if (EnsInstance.Corr != null && EnsInstance.Corr.Server != null)
+#if UNITY_2017_1_OR_NEWER
+        if (EnsInstance.Server != null)
         {
             conn.Send(delivery, new MessageBody_M_SC { type = header, content = content }, Pkt.scM);
+            return;
         }
-        else
-        {
-            Utils.Debug.LogError("当前状态不能发送消息");
-        }
+#endif
+        Utils.Debug.LogError("当前状态不能发送消息");
     }
     public override string ToString()
     {

@@ -3,8 +3,6 @@ using System.Threading;
 
 public class DedicateServerProgram
 {
-    public EnsServer server;
-
     public float DisconnectThreshold = 3f;
     public float HeartbeatMsgInterval = 0.2f;
     public ProtocolWrapper.ProtocolType ProtocolType = ProtocolWrapper.ProtocolType.UDP;
@@ -27,16 +25,16 @@ public class DedicateServerProgram
         global::Loop.InitServer();
         global::Loop.InitCommon();
 
-        server=new EnsServer(ip,port);
-        server.StartListening();
+        EnsInstance.Server = new EnsServer(ip,port);
+        EnsInstance.Server.StartListening();
     }
     public void Loop()
     {
         global::Loop.LoopCommon();
         global::Loop.LoopServer();
 
-        server.Update();
-        server.FlushSendBuffer();
+        EnsInstance.Server.Update();
+        EnsInstance.Server.FlushSendBuffer();
 
         Thread.Sleep(1);
     }

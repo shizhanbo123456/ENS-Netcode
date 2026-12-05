@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using UnityEngine;
 
 // 每帧最前面把逐帧计数器清零。必须早于本帧任何收发，所以执行顺序给到极小。
@@ -24,3 +25,5 @@ public class EnsProfilerFrameDriver : MonoBehaviour
     }
 #endif
 }
+
+#endif

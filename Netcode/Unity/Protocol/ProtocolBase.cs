@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using System.Net;
 using UnityEngine;
 
@@ -9,3 +10,5 @@ namespace Ens.DefaultProtocol
         public abstract ProtocolWrapper.ListenerBase GetListener(IPAddress ip, int port);
     }
 }
+
+#endif

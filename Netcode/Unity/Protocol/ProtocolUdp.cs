@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using ProtocolWrapper.Protocols.Udp;
 using System;
 using System.Net;
@@ -37,3 +38,5 @@ namespace Ens.DefaultProtocol
         }
     }
 }
+
+#endif

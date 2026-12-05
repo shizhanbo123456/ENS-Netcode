@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using Ens.ProtoFormat;
 using System;
 using System.Collections.Generic;
@@ -29,9 +30,9 @@ public class ClientRoomEventCenter
     }
     public static void TrigRpcEvent(Delivery delivery, int header, string content)
     {
-        if (EnsInstance.Corr != null && EnsInstance.Corr.Client != null)
+        if (EnsInstance.Client != null)
         {
-            EnsInstance.Corr.Client.Send(delivery, new MessageBody_N_CS { type = header, content = content }, Pkt.csN);
+            EnsInstance.Client.Send(delivery, new MessageBody_N_CS { type = header, content = content }, Pkt.csN);
         }
         else
         {
@@ -66,9 +67,9 @@ public class ClientRoomManagerEventCenter
     }
     public static void TrigRpcEvent(Delivery delivery,int header,string content)
     {
-        if (EnsInstance.Corr != null && EnsInstance.Corr.Client != null)
+        if (EnsInstance.Client != null)
         {
-            EnsInstance.Corr.Client.Send(delivery, new MessageBody_M_CS { type = header, content = content }, Pkt.csM);
+            EnsInstance.Client.Send(delivery, new MessageBody_M_CS { type = header, content = content }, Pkt.csM);
         }
         else
         {
@@ -76,3 +77,5 @@ public class ClientRoomManagerEventCenter
         }
     }
 }
+
+#endif

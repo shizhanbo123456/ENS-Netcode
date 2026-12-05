@@ -117,14 +117,14 @@ public class EnsRoom
     }
     public static void TrigClientEvent(Delivery delivery, int header, string content)
     {
-        if (EnsInstance.Corr != null && EnsInstance.Corr.Server != null)
+#if UNITY_2017_1_OR_NEWER
+        if (EnsInstance.Server != null && EnsInstance.Client != null)
         {
-            EnsInstance.Corr.Client.Send(delivery, new MessageBody_N_CS { type = header, content = content }, Pkt.csN);
+            EnsInstance.Client.Send(delivery, new MessageBody_N_CS { type = header, content = content }, Pkt.csN);
+            return;
         }
-        else
-        {
-            Utils.Debug.LogError("当前状态不能发送消息");
-        }
+#endif
+        Utils.Debug.LogError("当前状态不能发送消息");
     }
     public override string ToString()
     {

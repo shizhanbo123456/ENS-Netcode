@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -71,3 +72,5 @@ public static class EnsProfilerCounters
             s_InvokeCounters[i].Value = 0;
     }
 }
+
+#endif

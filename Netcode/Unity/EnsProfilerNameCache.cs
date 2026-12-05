@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 // 把注册过的远程调用名字缓存进编辑器的会话状态（SessionState），
 // 这样退出 Play 模式、甚至域重载之后，Profiler 的详情面板仍能列出清单继续查看。
 // SessionState 只活在编辑器进程里，不是文件、不进 Assets；打包后的 Player 没有这一步。
@@ -31,3 +32,5 @@ public static class EnsProfilerNameCache
 #endif
     }
 }
+
+#endif

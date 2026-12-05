@@ -9,6 +9,12 @@ public class EnsInstance
     public static EnsCorrespondent Corr;
 #endif
 
+    public static EnsServer Server;
+#if UNITY_2017_1_OR_NEWER
+    internal static EnsClient Client;
+    internal static EnsHost Host;
+#endif
+
     public static short LocalClientId = -1;
     public static int PresentRoomId = 0;
     public static bool HasAuthority = false;

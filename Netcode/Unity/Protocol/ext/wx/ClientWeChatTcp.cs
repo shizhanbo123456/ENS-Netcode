@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 #if UNITY_WEBGL
 using System;
 using Utils;
@@ -160,4 +161,6 @@ namespace ProtocolWrapper.Protocols.WeChatTcp
         }
     }
 }
+#endif
+
 #endif

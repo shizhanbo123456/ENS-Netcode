@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using Ens.ProtoFormat;
 using ProtocolWrapper;
 using System;
@@ -121,3 +122,5 @@ internal class EnsClient:DataTransportBase
         return Client;
     }
 }
+
+#endif

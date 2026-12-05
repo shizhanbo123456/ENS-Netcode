@@ -149,7 +149,8 @@ internal static class RpcWire
 
     private static void SendServerRpc(byte rpcId, Delivery delivery, RpcParamWriter writer)
     {
-        if (EnsInstance.Corr == null || EnsInstance.Corr.Client == null)
+#if UNITY_2017_1_OR_NEWER
+        if (EnsInstance.Client == null)
         {
             Utils.Debug.LogError("当前状态不能发送 ServerRpc：客户端未启动");
             return;
@@ -163,12 +164,15 @@ internal static class RpcWire
                 rpcId = rpcId,
                 param = (buffer, Pack(buffer, index))
             };
-            EnsInstance.Corr.Client.Send(delivery, body, Pkt.csF);
+            EnsInstance.Client.Send(delivery, body, Pkt.csF);
         }
         finally
         {
             BytesPool.ReturnBuffer(buffer);
         }
+#else
+        Utils.Debug.LogError("当前状态不能发送 ServerRpc：非 Unity 平台不支持客户端");
+#endif
     }
 
     private static void InvokeServerLocal(int roomId, byte rpcId, RpcParamWriter writer)

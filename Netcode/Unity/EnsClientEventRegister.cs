@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 using Ens.ProtoFormat;
 using System;
 using Utils;
@@ -29,7 +30,7 @@ public class EnsClientEventRegister
     {
         MessageHandlerClient.RegistAny((datb,s) =>
         {
-            EnsInstance.Corr.Client.hbRecvTime=Time.time+EnsInstance.DisconnectThreshold;
+            EnsInstance.Client.hbRecvTime=Time.time+EnsInstance.DisconnectThreshold;
         });
     }
     protected static void Client_C()
@@ -155,3 +156,5 @@ public class EnsClientEventRegister
         };
     }
 }
+
+#endif

@@ -1,3 +1,4 @@
+#if UNITY_2017_1_OR_NEWER
 #if UNITY_WEBGL
 using ProtocolWrapper.Protocols.WeChatTcp;
 #endif
@@ -41,3 +42,5 @@ namespace Ens.DefaultProtocol
             throw new NotImplementedException("不支持Tcp服务器");
     }
 }
+
+#endif

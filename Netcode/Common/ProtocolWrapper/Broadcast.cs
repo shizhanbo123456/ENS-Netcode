@@ -43,7 +43,7 @@ namespace ProtocolWrapper
                 senderSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
                 senderSocket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.Broadcast, true);
                 string subnetBroadcastIp = GetSubnetBroadcastAddress();
-                UnityEngine.Debug.Log(subnetBroadcastIp);
+                Utils.Debug.Log(subnetBroadcastIp);
                 if (!string.IsNullOrEmpty(subnetBroadcastIp))
                 {
                     broadcastEndPoint = new IPEndPoint(IPAddress.Parse(subnetBroadcastIp), Port);
