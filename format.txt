@@ -8,14 +8,15 @@ Body 结构：
 
 F = 70
 >> 服务器接收（客户端 → 服务器，ServerRpc）
-(ushort rpcId)(byte paramLen)(bytes param)
+(byte rpcId)(byte paramLen)(bytes param)
 
 >> 客户端接收（服务器 → 客户端，ClientRpc）
-(ushort rpcId)(byte paramLen)(bytes param)
+(byte rpcId)(byte paramLen)(bytes param)
 
-说明：rpcId 由「声明类型全名 + 函数名 + 业务参数类型」哈希得到；
-服务器监听器首参 clientId 不写入包，由服务器在分发时补上；
-服务器调用 ClientRpc 时 roomId 不写入包，用于选择目标房间。
+说明：rpcId 是显式 byte 标识，两端按同一个 byte 注册 / 调用目标函数；
+客户端调用不带 roomId，服务器按连接所在房间补 roomId 给监听器；
+服务器调用 ClientRpc / ServerRpc 必须显式带 roomId，用于选择目标房间；
+roomId 与 clientId 都不写入包，由服务器在分发时补上。
 
 C = 67
 >> 客户端接收：分配客户端 id

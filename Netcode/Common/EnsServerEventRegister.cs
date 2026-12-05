@@ -56,7 +56,8 @@ public class EnsServerEventRegister
         MessageHandlerServer.Regist(Header.Fcs, (conn, b, s) =>
         {
             var body = Pkt.csF.FromSegment(b, s);
-            RpcWire.DispatchServer(conn.ClientId, body.rpcId, body.param.data, body.param.segment);
+            int roomId = conn.room == null ? 0 : conn.room.RoomId;
+            RpcWire.DispatchServer(conn.ClientId, roomId, body.rpcId, body.param.data, body.param.segment);
         });
     }
     protected static void Server_R()
