@@ -1,24 +1,19 @@
 ﻿using System;
+using System.Threading;
 
+/// <summary>
+/// 单生产者单消费者环形队列。
+/// 写线程只修改 _writeIndex，读线程只修改 _readIndex，索引通过 Volatile 发布。
+/// 容量固定；队列满时 Write 返回 false（丢弃本次写入，不阻塞、不扩容）。
+/// </summary>
 public class CircularQueue<T>
 {
-    private T[] _array;
-    private int _capacity;
-    private int _readIndex;
-    // 写索引
-    private int _writeIndex;
-    public int Count { get; private set; }
+    private readonly T[] _array;
+    private readonly int _capacity;
+    private uint _readIndex;
+    private uint _writeIndex;
 
-    // 默认容量
     private const int DefaultCapacity = 300;
-    // 扩容倍数
-    private const int GrowFactor = 2;
-
-    public int ReadIndex => _readIndex;
-    public int WriteIndex => _writeIndex;
-    // 获取当前队列总容量
-    public int Capacity => _capacity;
-
 
     public CircularQueue() : this(DefaultCapacity) { }
 
@@ -26,125 +21,111 @@ public class CircularQueue<T>
     {
         if (capacity <= 0)
         {
-            throw new System.Exception("capacity must be greater than 0");
+            throw new ArgumentOutOfRangeException(nameof(capacity));
         }
         _capacity = capacity;
-        _array = new T[_capacity];
-        _readIndex = 0;
-        _writeIndex = 0;
-        Count = 0;
+        _array = new T[capacity];
     }
 
+    public int Capacity => _capacity;
+    public int ReadIndex => unchecked((int)Volatile.Read(ref _readIndex));
+    public int WriteIndex => unchecked((int)Volatile.Read(ref _writeIndex));
+    public int Count => ClampCount(unchecked((int)(Volatile.Read(ref _writeIndex) - Volatile.Read(ref _readIndex))));
 
-
-    public void Write(T data)
+    private int ClampCount(int count)
     {
-        if (Full())
-        {
-            GrowCapacity();
-        }
+        if (count < 0) return 0;
+        if (count > _capacity) return _capacity;
+        return count;
+    }
 
-        _array[_writeIndex] = data;
-        _writeIndex = (_writeIndex + 1) % _capacity;
-        Count++;
+    private int Slot(uint index) => (int)(index % (uint)_capacity);
+
+    /// <summary>
+    /// 生产者调用：队列满时返回 false，成功返回 true。
+    /// </summary>
+    public bool Write(T data)
+    {
+        uint w = Volatile.Read(ref _writeIndex);
+        uint r = Volatile.Read(ref _readIndex);
+        if (unchecked((int)(w - r)) >= _capacity) return false;
+
+        _array[Slot(w)] = data;
+        // 先写数据，再发布写索引；读线程 acquire 该索引后可见完整数据。
+        Volatile.Write(ref _writeIndex, unchecked(w + 1));
+        return true;
     }
 
     /// <summary>
-    /// 读取数据，removeAfterRead=true 表示读取后移除元素
+    /// 消费者调用：removeAfterRead=false 时只窥视，不移动读索引。
     /// </summary>
     public bool Read(out T data, bool removeAfterRead = true)
     {
-        if (Empty())
+        uint r = Volatile.Read(ref _readIndex);
+        uint w = Volatile.Read(ref _writeIndex);
+        if (r == w)
         {
-            data = default;
+            data = default(T);
             return false;
         }
 
-        data = _array[_readIndex];
+        int slot = Slot(r);
+        data = _array[slot];
         if (removeAfterRead)
         {
-            // 清空元素
-            _array[_readIndex] = default;
-            // 读索引自增并取模
-            _readIndex = (_readIndex + 1) % _capacity;
-            Count--;
+            _array[slot] = default(T);
+            Volatile.Write(ref _readIndex, unchecked(r + 1));
         }
         return true;
     }
 
     /// <summary>
-    /// 移除队首元素
+    /// 消费者调用：丢弃队首元素。
     /// </summary>
     public bool RemoveNext()
     {
-        if (Empty()) return false;
+        uint r = Volatile.Read(ref _readIndex);
+        uint w = Volatile.Read(ref _writeIndex);
+        if (r == w) return false;
 
-        _array[_readIndex] = default;
-        _readIndex = (_readIndex + 1) % _capacity;
-        Count--;
+        int slot = Slot(r);
+        _array[slot] = default(T);
+        Volatile.Write(ref _readIndex, unchecked(r + 1));
         return true;
     }
 
     /// <summary>
-    /// 获取队首元素（不移除）
+    /// 消费者调用：窥视队首元素。
     /// </summary>
     public bool Top(out T data)
     {
-        if (Empty())
+        uint r = Volatile.Read(ref _readIndex);
+        uint w = Volatile.Read(ref _writeIndex);
+        if (r == w)
         {
-            data = default;
+            data = default(T);
             return false;
         }
-        data = _array[_readIndex];
+        data = _array[Slot(r)];
         return true;
     }
 
-    public bool Empty() => Count == 0;
-    public bool Full() => Count == _capacity;
+    public bool Empty() => Volatile.Read(ref _writeIndex) == Volatile.Read(ref _readIndex);
 
+    public bool Full() => unchecked((int)(Volatile.Read(ref _writeIndex) - Volatile.Read(ref _readIndex))) >= _capacity;
 
     /// <summary>
-    /// 扩容：创建新数组，复制原有数据，重置索引
+    /// 只读访问：相对当前读索引的第 index 个元素。
     /// </summary>
-    private void GrowCapacity()
-    {
-        // 计算新容量
-        int newCapacity = _capacity * GrowFactor;
-        T[] newArray = new T[newCapacity];
-
-        // 复制环形队列数据到新数组（连续排列）
-        if (Count > 0)
-        {
-            if (_readIndex < _writeIndex)
-            {
-                // 连续存储：直接复制
-                System.Array.Copy(_array, _readIndex, newArray, 0, Count);
-            }
-            else
-            {
-                // 环形分段存储：分两段复制
-                int firstPartLength = _capacity - _readIndex;
-                System.Array.Copy(_array, _readIndex, newArray, 0, firstPartLength);
-                System.Array.Copy(_array, 0, newArray, firstPartLength, _writeIndex);
-            }
-        }
-
-        // 更新数组、容量、索引
-        _array = newArray;
-        _capacity = newCapacity;
-        _readIndex = 0;
-        _writeIndex = Count;
-    }
-
     public T this[int index]
     {
         get
         {
             if (index < 0 || index >= Count)
-                throw new System.IndexOutOfRangeException();
+                throw new IndexOutOfRangeException();
 
-            int actualIndex = (_readIndex + index) % _capacity;
-            return _array[actualIndex];
+            uint r = Volatile.Read(ref _readIndex);
+            return _array[Slot(unchecked(r + (uint)index))];
         }
     }
 }
