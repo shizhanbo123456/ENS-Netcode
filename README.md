@@ -1,153 +1,123 @@
-# EnsNetcode - Unity 网络框架
+# ENS-Netcode
 
-局域网 / 远程分房间联机。TCP、UDP 可替换；内置三种传输语义、时间同步、消息校验重传、位流压缩、Profiler 与微信小游戏适配。
-
-**当前版本：静态函数 RPC + byte 标识 + 生成非泛型重载。** 已移除 `[Rpc]` 标记、物体级调用以及 `EnsBehaviour` / `EnsBehaviourCollection` / `EnsNetworkObjectManager` / `EnsSpawner`。所有网络调用统一走 `ClientRpc` 和 `ServerRpc` 的静态函数，并用显式 `byte id` 定位目标函数。调用点由生成器在 `Gen/` 产出同签名非泛型重载，编译器优先绑定；运行时不使用反射，未生成对应重载时打印错误日志。
+Unity 分房间联机框架。TCP / UDP 可替换；静态函数 RPC 以 `byte id` 寻址，由生成器产出非泛型重载，运行时无反射。
 
 ---
 
-## 1. 最小接入
+## 1. 接入
 
-1. 场景建空物体，挂 `EnsCorrespondent`（不再需要 `EnsSpawner`）。
-2. Inspector 配置 IP、Port、协议（TCP/UDP）、`NetworkMode`。
-3. 主机端：`Corr.StartHost()` → `CreateRoom()`；客户端：`Corr.StartClient()` → `JoinRoom(roomId)`。
-4. 业务侧直接写 `ClientRpc.Invoke` / `ServerRpc.Invoke` / `AddListener`，然后执行菜单 `Ens > Generate Rpc Code`。生成后调用绑定到非泛型重载；未生成时运行时打印“代码未生成”。
+场景空物体挂 `EnsCorrespondent`，配置 IP、Port、`NetworkMode`、`recvMode`、`defaultProtocol`。
+
+```csharp
+// Host：本地立即触发 OnServerConnect；须显式开监听才接受外部连接
+corr.StartHost();
+corr.SetServerListening(true);      // false 停止监听
+EnsCorrespondent.CreateRoom();
+
+// Client：连接就绪回调里再进房间 / 发 RPC
+EnsInstance.OnServerConnect += () => EnsCorrespondent.JoinRoom(roomId);
+corr.StartClient();                 // 直接 JoinRoom 会被丢弃
+
+// 退出
+corr.ShutDown();                    // OnApplicationQuit 自动调用
+```
+
+`StartHost()` / `StartClient()` 只能在 `NetworkMode.None` 时调用；IP / Port 非法会直接返回。除接收线程外，所有调用与回调都在主线程。
+
+关键 Inspector 项：
+
+| 项 | 默认 | 说明 |
+|---|---|---|
+| `IP` / `Port` | `127.0.0.1` / `65432` | 两端一致 |
+| `recvMode` | `Multithreading` | 或 `Asynchronous` |
+| `defaultProtocol` | `UDP` | 可改 `TCP`；同挂的 `Ens.DefaultProtocol.ProtocolBase` 组件优先 |
+| `DisconnectThreshold` / `HeartbeatMsgInterval` | `3000` / `200` 毫秒 | 超时未收包即断线 |
+| `KeyExistTime` / `KeySendInterval` / `RKeyExistTime` | `5000` / `200` / `5000` 毫秒 | Reliable 去重与重传窗口 |
+| `StriveKeySendInterval` / `StriveKeyResendCount` | `10` 毫秒 / `3` | Strive 重发 |
+| `EnableBitTransform` | `false` | 位流压缩开关 |
+
+---
+
+## 2. 连接与房间
+
+| 回调 | 时机 |
+|---|---|
+| `EnsInstance.OnServerConnect` | Host 启动时立即触发；客户端收到服务器 `Csc` 后触发（`LocalClientId` 已赋值） |
+| `EnsInstance.OnConnectionRejected` | 连接被拒绝 / 未就绪即关闭 |
+| `EnsInstance.OnServerDisconnect` | 断线 |
+| `OnCreateRoom` / `OnJoinRoom` / `OnExitRoom` | 房间操作结果；失败时 `PresentRoomId = 0` |
+| `OnClientJoin(short)` / `OnClientExit(short)` | 房间内其他成员进出；本人不触发 |
+
+房间 API（静态）：`EnsCorrespondent.CreateRoom()` / `JoinRoom(int roomId)` / `ExitRoom()`。房号从 10000 递增；服务器失败回包为 `-1`，客户端 `PresentRoomId` 置 0。最后一个成员离开时房间自动关闭。
+
+常用状态：`EnsInstance.LocalClientId`、`EnsInstance.PresentRoomId`、`EnsInstance.LocalClientDelay`（单程延迟，毫秒）、`EnsInstance.ServerTimeMs`（估算的服务器单调毫秒，已加单程延迟修正；服务器进程起算，非 UTC）。
+
+自定义房间类型：`EnsServer.RoomFactory`、`EnsServer.RoomManagerFactory`（构造服务器前设置）。房间 / 房间管理器事件：服务器重写 `EnsRoom.RecvEvent` / `EnsRoomManager.RecvEvent`；客户端用 `ClientRoomEventCenter` / `ClientRoomManagerEventCenter` 的 `Register(int, Action<string>)` 与 `TrigRpcEvent(...)`。
+
+---
+
+## 3. RPC
+
+RPC 只做单向调用：服务器发 `ClientRpc`，客户端发 `ServerRpc`；接收侧只注册监听器。
+
+| 侧 | API |
+|---|---|
+| 服务器 | `ClientRpc.Invoke(roomId, id, func, 参数..., Delivery delivery = Reliable)` |
+| 客户端 | `ClientRpc.AddListener(id, Action<...>)` / `RemoveListener(id)` |
+| 客户端 | `ServerRpc.Invoke(id, func, 参数..., Delivery delivery = Reliable)` |
+| 服务器 | `ServerRpc.AddListener(id, (short clientId, int roomId, 参数...) => ...)` / `RemoveListener(id)` |
+
+- `id` 是两端共用的 `byte` 常量；不按函数名哈希。`func` **只标记参数签名，不执行**。
+- `clientId`、`roomId` 不入包：客户端调用不带 `roomId`，服务器按连接所在房间补全后传给监听器。
+- 支持 0–6 个业务参数。类型须有序列化器：`bool/byte/sbyte/char/short/ushort/int/uint/long/ulong/float/double/string`、`Vector2/3/4`、`Vector2Int/3Int`、`Quaternion`。
+- 参数区上限 255 字节（临时缓冲 256）；单包 body 上限 1400 字节；超限报错不发包。
 
 示例：
 
 ```csharp
-const byte ShowScore = 1;
-const byte ReportScore = 2;
+static class RpcId { public const byte Score = 1; }
 
-static void OnShowScore(int score) { /* 显示分数 */ }
-static void OnReportScore(short clientId, int roomId, int score) { }
+// 客户端（连接就绪后）
+ClientRpc.AddListener(RpcId.Score, (Action<int>)ShowScore);
+ServerRpc.Invoke(RpcId.Score, (Action<int>)ShowScore, 100);   // func 仅签名标记
 
-// 客户端注册服务器发来的调用（注册统一接受 Delegate）
-ClientRpc.AddListener(ShowScore, (Action<int>)OnShowScore);
-
-// 服务器向指定房间广播：服务器调用必须带 roomId，func 只作签名标记
-ClientRpc.Invoke(roomId, ShowScore, (Action<int>)OnShowScore, 100);
-
-// 服务器注册客户端发来的调用：首参 clientId，次参 roomId
-ServerRpc.AddListener(ReportScore, (Action<short, int, int>)OnReportScore);
-
-// 客户端调用服务器：不带 roomId，服务器按连接所在房间补全
-ServerRpc.Invoke(ReportScore, (Action<int>)OnShowScore, 100);
+// 服务器
+ServerRpc.AddListener(RpcId.Score, (Action<short, int, int>)OnScore);
+ClientRpc.Invoke(roomId, RpcId.Score, (Action<int>)ShowScore, 100);
 ```
 
 ---
 
-## 2. 房间号规则
+## 4. 代码生成
 
-| 调用 / 处理器位置 | 是否带 roomId | 说明 |
-|---|---|---|
-| 服务器 `ClientRpc.Invoke(roomId, id, ...)` | 必须带 | 广播到指定房间；房间不存在则报错不发送 |
-| 服务器 `ServerRpc.AddListener(id, (short clientId, int roomId, ...) => ...)` | 必须接收 | `roomId` 由服务器按连接所在房间补入，客户端不传 |
-| 客户端 `ServerRpc.Invoke(id, ...)` | 不带 | 发往服务器，默认只能在自己所在房间 |
-| 客户端 `ClientRpc.AddListener(id, ...)` | 不带 | 处理器只有业务参数 |
+Unity 菜单 `Ens > Generate Rpc Code`：扫描 `Assets` 下所有 `.cs`，为实际使用的参数签名在 `Gen/` 生成 `ClientRpc.Gen.cs` / `ServerRpc.Gen.cs`。
 
-`ClientRpc.Invoke` 只由服务器调用，`ServerRpc.Invoke` 只由客户端调用；两侧的另一半只负责注册监听器。
+- 生成文件是 `partial` 类的非泛型重载，通过 `Gen/ENS.asmref` 并入 `ENS` 程序集；不要手改。
+- 改了调用参数签名后必须重新生成。同一 `id` 注册了不同参数签名的监听器会报错且不写文件。
+- 未生成重载时，泛型桩只打印 `RPC 代码未生成`，不发包也不注册。
+- 独立服务器项目必须一起编译 `Gen/`，否则 RPC 不可用。
 
 ---
 
-## 3. ClientRpc（服务器 → 客户端）
+## 5. 传输与扩展
 
-| 调用侧 | API | 说明 |
-|---|---|---|
-| 服务器 | `ClientRpc.Invoke(roomId, id, ...)` | 广播给 `roomId` 房间内全部客户端 |
-| 客户端 | `ClientRpc.AddListener(id, func)` / `RemoveListener(id)` | 按 `byte id` 注册 / 注销 |
+| `Delivery` | 行为 |
+|---|---|
+| `Unreliable` | 不编号、不校验、不重传 |
+| `Strive` | 重复发送固定次数 |
+| `Reliable` | 编号 + 应答 + 超时重传 + 去重 |
 
----
-
-## 4. ServerRpc（客户端 → 服务器）
-
-| 调用侧 | API | 说明 |
-|---|---|---|
-| 客户端 | `ServerRpc.Invoke(id, ...)` | 发送到服务器，不带 `roomId` |
-| 服务器 | `ServerRpc.AddListener(id, (short clientId, int roomId, ...) => ...)` | 首参来源客户端 id，次参房间号 |
-| 服务器 | `ServerRpc.RemoveListener(id)` | 按 `byte id` 注销 |
-
-所有 `Invoke` / `AddListener` 均支持 0–6 个业务参数，末位可选 `Delivery`（默认 `Delivery.Reliable`）。
+- 自定义传输：在 `EnsCorrespondent` 同物体挂 `Ens.DefaultProtocol.ProtocolBase` 子类，实现 `GetProtocolBase(string,int)` 与 `GetListener(IPAddress,int)`；否则按 `defaultProtocol` 用内置 TCP / UDP。微信小游戏：`ProtocolWxTcp` / `ProtocolWxUdp`（仅 WebGL 客户端）。
+- 位流压缩：`BitField.SetBuffer(byte[],index)` → `WriteXxx(value,min,max)` → `Flush()`；越界值夹取到区间并记日志。
+- Profiler：Unity Profiler 的 `ENS 网络统计` 模块显示每帧收发字节（仅编辑器统计）。
+- 独立服务器：服务器项目引用 `Netcode` 下除 `Unity` 外的代码 + `Gen/`；`new DedicateServerProgram { ... }.Start()` 后循环调用 `Loop()`，内部已注册处理器并开始监听。`ServerLauncher` 是 Unity 内的示例宿主。
 
 ---
 
-## 5. 函数匹配规则
+## 6. 约束
 
-- `rpcId` 是显式 `byte`（0–255），由业务侧自行分配。
-- **两端必须使用同一个 `byte id` 注册 / 调用同一个目标函数。**
-- 不再按类名、函数名、参数类型做哈希；同名函数可用不同 id 区分。
-- `ServerRpc` 服务器处理器固定首参 `short clientId`、次参 `int roomId`，这两个参数不写入包。
-- 参数类型必须有对应的 `XxxSerializer`（已有：bool/byte/sbyte/char/short/ushort/int/uint/long/ulong/float/double/string，以及 Vector2/3/4、Vector2/3Int、Quaternion）。
-- 参数临时缓冲 256 字节，单包参数区上限 255 字节；超长会抛异常且不发包。
-- 建议把 id 集中定义在两端共享的常量类里，避免两端写错。
-
----
-
-## 6. 消息格式
-
-RPC 复用消息头 `F`：
-
-```text
-(byte messageHeader)(ushort delivery)(byte rpcId)(byte paramLen)(bytes param)
-(ushort messageLength)   // 特殊编码，不含 0xFE
-```
-
-- `Fcs = 70`：客户端 → 服务器，进入 `ServerRpc` 分发；包内**不含** `roomId`，服务器按连接补入。
-- `Fsc = 70`：服务器 → 客户端，进入 `ClientRpc` 分发；包内**不含** `roomId`，由服务器发往目标房间。
-- 原来的 `f` 头（物体创建/重建）已删除。
-
----
-
-## 7. 代码生成（无运行时反射）
-
-菜单 `Ens > Generate Rpc Code` 扫描工程里所有 `ClientRpc` / `ServerRpc` 调用点，在 `Gen/` 生成：
-
-- `ClientRpc.Gen.cs`：`public static partial class ClientRpc` 的非泛型 `Invoke` / `AddListener` 重载
-- `ServerRpc.Gen.cs`：同上，`AddListener` 首参固定 `short clientId`、次参 `int roomId`
-
-生成代码：
-
-- `Invoke`：把消息片段按业务参数类型序列化，直接调用 `IntSerializer.Serialize` 等具体序列化器；`func` 只用于标记签名，不执行。
-- `AddListener`：把消息片段反序列化为强类型局部变量，将传入的 `Delegate` 转成对应的 `Action<...>` 后调用。
-- 同一个 `rpcId` 注册了参数类型不一致的回调时，生成器直接报错，不写生成文件。
-
-运行时不存在 `Type -> 序列化器` 字典，也不使用反射兜底。未生成对应重载时调用泛型 `Invoke` / `Delegate` 版 `AddListener`，只打印“RPC 代码未生成”的错误日志。
-
-注意：
-
-- 新增或修改调用参数签名后要重新执行菜单；生成文件头有 `auto-generated`，不要手改。
-- `Gen/ENS.asmref` 把生成文件并入 `ENS` 程序集，`partial` 类才能跨目录合并。
-- 生成器只用 Roslyn 扫描语法/语义，不改动业务源码；无法解析的调用会在 Console 报告数量。
-- 独立服务器项目必须把 `Gen/` 一起编译，否则相关 RPC 不可用。
-
----
-
-## 8. 其它能力
-
-- **传输语义**：`Delivery.Unreliable`（不校验）、`Delivery.Strive`（重复发送）、`Delivery.Reliable`（校验确认）。推荐 UDP + 按需可靠。
-- **平台 / 协议扩展**：继承 `ProtocolBase` 并挂到 `EnsCorrespondent` 下即可替换传输；内置 TCP、UDP 与微信小游戏适配。
-- **BitField**：按 `[min,max]` 区间位级压缩整数/bool，浮点按 `step` 就近取整；缓冲区外部提供。
-- **时间同步**：心跳包回显服务器时间，客户端换算单程延迟到 `EnsInstance.LocalClientDelay`。
-- **独立服务器**：把 `Netcode` 下除 `Unity` 以外的代码移到服务器项目，调用 `DedicateServerProgram.Start()` 与 `Loop()`。
-
----
-
-## 9. 已移除内容
-
-- `[Rpc]` 特性与旧的 `Ens > GenerateCode` 菜单（旧的按标记生成 partial 业务类的生成器已删除）。
-- `EnsBehaviour`、`EnsBehaviourCollection`、`EnsNetworkObjectManager`、`EnsSpawner`、`EnsTemporaryBuffer`。
-- `SendTo` 物体定向调用与 `f` 系列物体创建协议。
-- `A` 系列房主/权威协议、`EnsInstance.HasAuthority` / `OnAuthorityChanged` 与 `EnsRoom.CurrentAuthorityAt` / `SetAuthority`。房间现在在最后一个成员离开时关闭。
-- 场景物体 `ManagedUpdate` / `FixedManagedUpdate` 调度。
-- 按类型 / 函数名 / 参数类型哈希生成 `rpcId` 的机制。
-
----
-
-## 10. 迁移清单
-
-1. 给每个远程函数分配一个 `byte id`，两端共用同一常量定义。
-2. `ClientRpc.AddListener(func)` → `ClientRpc.AddListener(id, func)`。
-3. `ClientRpc.Invoke(func, ...)` → `ClientRpc.Invoke(roomId, id, ...)`（仅服务器）。
-4. `ServerRpc.AddListener((short clientId, ...) => ...)` → `ServerRpc.AddListener(id, (short clientId, int roomId, ...) => ...)`。
-5. `ServerRpc.Invoke(func, ...)` → `ServerRpc.Invoke(id, ...)`（仅客户端）。
-6. `RemoveListener(func)` → `RemoveListener(id)`。
+- 除接收线程外全部在主线程运行；不要在子线程调用框架 API。
+- 分帧用连续 3 个 `0xFE` 作分隔符：body 含连续 3 个 `0xFE` 会被误切分；一次读取被切断的帧不会跨读重组，会被丢弃。
+- 同步 / 异步接收循环对持续异常做退避与一次告警；`ProtocolBase.ReceiveBuffer` 积压超过 512 包后丢弃新包并告警一次。
+- 内部时间统一用 `long` 毫秒（`Utils.Time.timeMs`/`NowMilliseconds`），基于 `Stopwatch` 单调时钟，不受 NTP / 用户改系统时间影响；心跳 C→S 携带客户端单调毫秒低 32 位，S→C 回显该值并附带服务器单调毫秒；客户端按无符号差值算单程延迟，并用它修正服务器时间。两端单调时钟起点各自独立，不可直接相减。
+- 房间号由服务器分配，客户端不可自行指定房间号创建。
