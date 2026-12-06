@@ -21,16 +21,20 @@ public class EnsServerEventRegister
     {
         MessageHandlerServer.RegistAny((conn,b,s) =>
         {
-            conn.hbRecvTime=Time.time+EnsInstance.DisconnectThreshold;
+            conn.hbRecvTime = Time.timeMs + EnsInstance.DisconnectThreshold;
         });
     }
     protected static void Server_H()
     {
-        //回显客户端时间戳，由客户端自行换算延迟
+        // 回显客户端时间戳，并附带服务器当前单调毫秒；客户端自行换算延迟与服务器时间
         MessageHandlerServer.Regist(Header.Hcs,(conn, b, s) =>
         {
             var body = Pkt.csH.FromSegment(b, s);
-            conn.Send(Delivery.Unreliable, new MessageBody_H_SC { clientMillisecond = body.clientMillisecond }, Pkt.scH);
+            conn.Send(Delivery.Unreliable, new MessageBody_H_SC
+            {
+                clientMillisecond = body.clientMillisecond,
+                serverMillisecond = Time.NowMilliseconds
+            }, Pkt.scH);
         });
     }
     protected static void Server_D()

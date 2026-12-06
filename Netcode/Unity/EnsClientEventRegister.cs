@@ -29,7 +29,7 @@ public class EnsClientEventRegister
     {
         MessageHandlerClient.RegistAny((datb,s) =>
         {
-            EnsInstance.Client.hbRecvTime=Time.time+EnsInstance.DisconnectThreshold;
+            EnsInstance.Client.hbRecvTime = Time.timeMs + EnsInstance.DisconnectThreshold;
         });
     }
     protected static void Client_C()
@@ -56,9 +56,16 @@ public class EnsClientEventRegister
     {
         MessageHandlerClient.Regist(Header.Hsc,(b,s) =>
         {
-            //回包回显的是本机发送时刻，据此换算单程延迟
+            //回包回显的是本机发送时刻的低 32 位单调毫秒；按无符号差值换算单程延迟
             var body = Pkt.scH.FromSegment(b, s);
-            EnsInstance.LocalClientDelay = ((int)(Time.time * 1000) - body.clientMillisecond) / 2;
+            long now = Time.NowMilliseconds & 0xFFFFFFFFL;
+            long sent = (uint)body.clientMillisecond;
+            long elapsed = now - sent;
+            if (elapsed < 0) elapsed += 1L << 32;
+            long oneWay = elapsed >> 1;
+            EnsInstance.LocalClientDelay = (int)oneWay;
+            // 服务器发出时的时间 + 单程延迟 ≈ 客户端收到时的服务器时间
+            EnsInstance.ServerTimeMs = body.serverMillisecond + oneWay;
         });
     }
     protected static void Client_D()

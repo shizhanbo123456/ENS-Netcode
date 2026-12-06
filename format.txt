@@ -23,8 +23,12 @@ C = 67
 (short clientId)
 
 H = 72
->> 双向：心跳，回显客户端毫秒时间戳
+>> 客户端到服务器：心跳，携带客户端单调毫秒低 32 位
 (int clientMillisecond)
+>> 服务器到客户端：回显客户端时间戳，并携带服务器单调毫秒
+(int clientMillisecond)(long serverMillisecond)
+>> 客户端据此算单程延迟 (当前单调毫秒 - 回显值)/2，并记录修正后的服务器时间
+   ServerTimeMs = serverMillisecond + 单程延迟（服务器进程起算，非 UTC）
 
 D = 68
 >> 双向：断开连接，无 body
