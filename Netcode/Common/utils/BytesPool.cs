@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Utils;
 public class BytesPool
@@ -31,22 +32,27 @@ public class BytesPool
         }
     }
 
-    public static byte[] GetBuffer(int length)
+    /// <summary>
+    /// 取缓冲区。autoClear=true 时归还后首次取出会清零；不需要全 0 数组时传 false 省掉清零开销。
+    /// 新分配的数组天然全 0，不再重复清零。
+    /// </summary>
+    public static byte[] GetBuffer(int length, bool autoClear = true)
     {
-        if(length<validArrayLength[0])return new byte[length];
-        if(length>validArrayLength[validArrayLength.Count-1])return new byte[length];
+        if (length < validArrayLength[0]) return new byte[length];
+        if (length > validArrayLength[validArrayLength.Count - 1]) return new byte[length];
         int lengthIndex = 0;
-        while(validArrayLength[lengthIndex] < length)
+        while (validArrayLength[lengthIndex] < length)
         {
             lengthIndex++;
         }
-        return pools[validArrayLength[lengthIndex]].Get();
+        byte[] buffer = pools[validArrayLength[lengthIndex]].Get();
+        if (autoClear) Array.Clear(buffer, 0, buffer.Length);
+        return buffer;
     }
     public static void ReturnBuffer(byte[] buffer)
     {
         if (buffer.Length < validArrayLength[0]) return;
         if (buffer.Length > validArrayLength[validArrayLength.Count - 1]) return;
-        for (int i = 0; i < buffer.Length; i++) buffer[i] = 0x00;
         int lengthIndex = validArrayLength.Count - 1;
         while (buffer.Length < validArrayLength[lengthIndex])
         {

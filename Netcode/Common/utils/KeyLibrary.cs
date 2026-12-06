@@ -18,7 +18,7 @@ internal class KeyLibrary
     {
         private static ObjectPool<StriveKey> Pool = new(() => new());
 
-        public float NextSendTime;
+        public long NextSendTime;
         public int SendCountLeft;
 
         public byte messageType;
@@ -30,7 +30,7 @@ internal class KeyLibrary
         public static StriveKey Get(byte messageType, ushort delivery, byte[] body, int bodyLength)
         {
             var k = Pool.Get();
-            k.NextSendTime = EnsInstance.StriveKeySendInterval+Time.time;
+            k.NextSendTime = EnsInstance.StriveKeySendInterval+Time.timeMs;
             k.SendCountLeft = EnsInstance.StriveKeyResendCount;
 
             k.messageType = messageType;
@@ -52,8 +52,8 @@ internal class KeyLibrary
         private static ObjectPool<ReliableKey> Pool = new(() => new());
 
         public KeyState State;
-        public float ToConfirmIntervalLeft;
-        public float ConfirmedExistingSource;
+        public long ToConfirmIntervalLeft;
+        public long ConfirmedExistingSource;
 
         public byte messageType;
         public ushort delivery;
@@ -65,8 +65,8 @@ internal class KeyLibrary
         {
             var k = Pool.Get();
             k.State = KeyState.TobeConfirmed;
-            k.ToConfirmIntervalLeft  = Time.time + EnsInstance.UnconfirmedKeySendInterval;
-            k.ConfirmedExistingSource = EnsInstance.ReliableKeyExistTime + Time.time;
+            k.ToConfirmIntervalLeft  = Time.timeMs + EnsInstance.UnconfirmedKeySendInterval;
+            k.ConfirmedExistingSource = EnsInstance.ReliableKeyExistTime + Time.timeMs;
 
             k.messageType = messageType;
             k.delivery = delivery;
@@ -84,7 +84,7 @@ internal class KeyLibrary
     }
     private Dictionary<ushort, StriveKey> StriveKeys = new();
     private Dictionary<ushort,ReliableKey> ReliableKeys = new();
-    private Dictionary<ushort, float> RespKeys = new();//value=EndTime
+    private Dictionary<ushort, long> RespKeys = new();//value=EndTime
 
     private readonly SendBuffer buffer;
     private readonly DeliverySource deliverySource;
@@ -101,7 +101,7 @@ internal class KeyLibrary
     internal void Track(Delivery delivery, ushort deliveryKey, byte messageType, byte[] source, int bodyStart, int bodyLength)
     {
         if (delivery == Delivery.Unreliable) return;
-        byte[] body = BytesPool.GetBuffer(bodyLength);
+        byte[] body = BytesPool.GetBuffer(bodyLength, false);
         Buffer.BlockCopy(source, bodyStart, body, 0, bodyLength);
         if (delivery == Delivery.Strive)
         {
@@ -122,7 +122,7 @@ internal class KeyLibrary
     {
         if (RespKeys.Count > 0)
         {
-            foreach (var kvp in RespKeys) if (kvp.Value < Time.time) t_ToRemove.Add(kvp.Key);
+            foreach (var kvp in RespKeys) if (kvp.Value < Time.timeMs) t_ToRemove.Add(kvp.Key);
             foreach (var i in t_ToRemove) RespKeys.Remove(i, out var k);
             t_ToRemove.Clear();
         }
@@ -130,10 +130,10 @@ internal class KeyLibrary
         {
             foreach (var kvp in StriveKeys)
             {
-                if (Time.time > kvp.Value.NextSendTime)
+                if (Time.timeMs > kvp.Value.NextSendTime)
                 {
                     DataTransportBase.Send(buffer, kvp.Value.body, kvp.Value.bodyLength);
-                    kvp.Value.NextSendTime = Time.time + EnsInstance.StriveKeySendInterval;
+                    kvp.Value.NextSendTime = Time.timeMs + EnsInstance.StriveKeySendInterval;
                     kvp.Value.SendCountLeft-=1;
                     if (kvp.Value.SendCountLeft == 0)
                     {
@@ -155,22 +155,22 @@ internal class KeyLibrary
                 var k = kvp.Value;
                 if (k.State == KeyState.TobeConfirmed)
                 {
-                    if (Time.time > k.ConfirmedExistingSource)
+                    if (Time.timeMs > k.ConfirmedExistingSource)
                     {
                         k.State = KeyState.End;
                         Utils.Debug.LogError($"信息未得到确认：type={k.messageType},delivery={k.delivery}");
                     }
 
-                    if (Time.time > k.ToConfirmIntervalLeft)
+                    if (Time.timeMs > k.ToConfirmIntervalLeft)
                     {
-                        k.ToConfirmIntervalLeft = Time.time + EnsInstance.UnconfirmedKeySendInterval;
+                        k.ToConfirmIntervalLeft = Time.timeMs + EnsInstance.UnconfirmedKeySendInterval;
 
                         DataTransportBase.Send(buffer, k.body, k.bodyLength);
                     }
                 }
                 else if (k.State == KeyState.ConfirmedExisting)
                 {
-                    if (Time.time > k.ConfirmedExistingSource) k.State = KeyState.End;
+                    if (Time.timeMs > k.ConfirmedExistingSource) k.State = KeyState.End;
                 }
                 if (kvp.Value.State == KeyState.End)
                 {
@@ -225,7 +225,7 @@ internal class KeyLibrary
             if (!RespKeys.ContainsKey(deliveryKey))
             {
                 skip = false;
-                RespKeys.Add(deliveryKey, EnsInstance.ReceiverKeyExistTime + Time.time);
+                RespKeys.Add(deliveryKey, EnsInstance.ReceiverKeyExistTime + Time.timeMs);
             }
             else
             {

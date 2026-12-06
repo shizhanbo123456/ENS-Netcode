@@ -23,7 +23,7 @@ namespace ProtocolWrapper.Protocols.Tcp
         }
         protected virtual void Receive()
         {
-            var buffer = BytesPool.GetBuffer(512);
+            var buffer = BytesPool.GetBuffer(512, false);
             while (!Cancelled)
             {
                 try
@@ -49,7 +49,7 @@ namespace ProtocolWrapper.Protocols.Tcp
 
         protected async Task ReceiveAsync()
         {
-            var buffer = BytesPool.GetBuffer(512);
+            var buffer = BytesPool.GetBuffer(512, false);
             while (!Cancelled)
             {
                 try
@@ -72,11 +72,10 @@ namespace ProtocolWrapper.Protocols.Tcp
         }
         private void OnRecvData(byte[] buffer,int bytesRead)
         {
-            if (bytesRead == 0 || ReceiveBuffer.Full()) return;
-            if (Cancelled) return;
+            if (bytesRead == 0 || Cancelled || ReceiveBufferBacklogExceeded) return;
             byte[] data = new byte[bytesRead];
             Buffer.BlockCopy(buffer,0, data, 0, bytesRead);
-            ReceiveBuffer.Write(data);
+            TryEnqueueReceive(data);
         }
 
         public override void Send(byte[] bytes,int length)

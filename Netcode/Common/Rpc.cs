@@ -39,7 +39,7 @@ internal static class RpcWire
 
     private static byte[] BeginPack(byte rpcId, out int index)
     {
-        byte[] buffer = BytesPool.GetBuffer(ParamBufferSize);
+        byte[] buffer = BytesPool.GetBuffer(ParamBufferSize, false);
         index = 0;
         ByteSerializer.Serialize(rpcId, buffer, ref index);
         return buffer;
