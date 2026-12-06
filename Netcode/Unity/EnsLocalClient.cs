@@ -1,5 +1,6 @@
 #if UNITY_2017_1_OR_NEWER
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// ENCLocalClient和ENCHost一起使用<br></br>
@@ -8,13 +9,13 @@ using System;
 /// </summary>
 internal class ENCLocalClient : EnsClient
 {
-    internal CircularQueue<byte[]> ReceivedData;
+    internal Queue<byte[]> ReceivedData;
     private SendBuffer _buffer;
     private bool shutdownStarted;
     public ENCLocalClient()
     {
         _on = true;
-        ReceivedData=new CircularQueue<byte[]>(20);
+        ReceivedData=new Queue<byte[]>();
         _buffer = new SendBuffer(OnSend);
         DeliverySource = DeliverySource.Get();
     }
@@ -25,16 +26,18 @@ internal class ENCLocalClient : EnsClient
     }
     private void OnSend(byte[] bytes, int length)
     {
-        var b = BytesPool.GetBuffer(length);
+        var b = BytesPool.GetBuffer(length, false);
         Buffer.BlockCopy(bytes, 0, b, 0, length);
-        EnsInstance.Host.ReceivedData.Write(b);
+        EnsInstance.Host.ReceivedData.Enqueue(b);
     }
     internal override void Update()
     {
-        if (Utils.Time.time > hbSendTime) SendHeartbeat();
+        if (!_on || ReceivedData == null) return;
+        if (Utils.Time.timeMs > hbSendTime) SendHeartbeat();
         var buffer = ReceivedData;
-        while (buffer.Read(out var data) && _on)
+        while (buffer.Count > 0 && _on)
         {
+            var data = buffer.Dequeue();
             ExtractData(data);
             foreach (var part in segments)
             {
@@ -54,6 +57,7 @@ internal class ENCLocalClient : EnsClient
     }
     internal override void FlushSendBuffer()
     {
+        if (!_on || _buffer == null) return;
         _buffer.Flush();
     }
     internal override void ShutDown()
@@ -61,8 +65,8 @@ internal class ENCLocalClient : EnsClient
         if (shutdownStarted) return;
         shutdownStarted = true;
         _on = false;
-        while (ReceivedData != null && ReceivedData.Read(out var data))
-            BytesPool.ReturnBuffer(data);
+        while (ReceivedData != null && ReceivedData.Count > 0)
+            BytesPool.ReturnBuffer(ReceivedData.Dequeue());
         _buffer?.Dispose();
         ReceivedData = null;
         _buffer = null;

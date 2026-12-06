@@ -6,8 +6,8 @@ using Utils;
 
 public abstract class DataTransportBase//具有信息收发功能
 {
-    internal float hbRecvTime = Time.time+EnsInstance.DisconnectThreshold;//new ReachTime(EnsInstance.DisconnectThreshold, ReachTime.InitTimeFlagType.ReachAfter);
-    internal float hbSendTime = Time.time + EnsInstance.HeartbeatMsgInterval;//new ReachTime(EnsInstance.HeartbeatMsgInterval, ReachTime.InitTimeFlagType.ReachAfter);
+    internal long hbRecvTime = Time.timeMs + EnsInstance.DisconnectThreshold;
+    internal long hbSendTime = Time.timeMs + EnsInstance.HeartbeatMsgInterval;
     internal DeliverySource DeliverySource = DeliverySource.Get();
 
     /// <summary>
@@ -134,9 +134,11 @@ public abstract class DataTransportBase//具有信息收发功能
         int currentSegIndex = t_segments.Count - 1;
         while (currentSegIndex >= 0)
         {
+            // 从右往左处理以支持跨片段长度合并，因此 segments 填充顺序是倒序
             ProcessCandidateSegment(data, ref currentSegIndex);
         }
-        t_segments.Reverse();
+        // 恢复为字节流中的原始顺序，避免一包多消息被倒序分发
+        segments.Reverse();
     }
 
     /// <summary>

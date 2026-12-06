@@ -1,5 +1,6 @@
 ﻿using ProtocolWrapper;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net;
 using Utils;
@@ -12,8 +13,9 @@ public class EnsServer
     public static Func<int,EnsRoom> RoomFactory;
 
     internal Dictionary<int, EnsConnection> ClientConnections;
-    private static CircularQueue<int>ToRemove= new CircularQueue<int>(10);
-    private readonly CircularQueue<ProtocolBase> PendingConnections = new CircularQueue<ProtocolBase>(10);
+    // 待移除集合只在主线程读写，按需增长，不预分配最大连接数
+    private readonly List<int> ToRemove = new List<int>();
+    private readonly ConcurrentQueue<ProtocolBase> PendingConnections = new ConcurrentQueue<ProtocolBase>();
     private readonly Action<ProtocolBase> connectionReceiver;
     internal EnsRoomManager RoomManager;
     internal ListenerBase Listener;
@@ -31,7 +33,7 @@ public class EnsServer
         // EnsConnection 和 ClientConnections 始终由主循环创建、修改。
         connectionReceiver = conn =>
         {
-            if (conn != null) PendingConnections.Write(conn);
+            if (conn != null) PendingConnections.Enqueue(conn);
         };
         Protocol.OnRecvConnection = connectionReceiver;
 
@@ -58,7 +60,7 @@ public class EnsServer
     }
     private void AcceptPendingConnections()
     {
-        while (PendingConnections.Read(out var connection))
+        while (PendingConnections.TryDequeue(out var connection))
         {
             if (!On)
             {
@@ -73,18 +75,25 @@ public class EnsServer
     {
         if (!On) return;
         if (conn.room != null) conn.room.Exit(conn);
-        ToRemove.Write(conn.ClientId);
+        ToRemove.Add(conn.ClientId);
     }
     public void StartListening()
     {
+        if (!On || Listener == null)
+        {
+            Utils.Debug.LogError("服务器未启动，无法开始监听");
+            return;
+        }
         if (!Listener.Listening) Listener.StartListening();
     }
     public void EndListening()
     {
+        if (!On || Listener == null) return;
         if (Listener.Listening) Listener.EndListening();
     }
     internal void Update()
     {
+        if (!On) return;
         Listener.Update();
         AcceptPendingConnections();
         RoomManager.Update();
@@ -93,25 +102,29 @@ public class EnsServer
         foreach (var kvp in ClientConnections)
         {
             var i=kvp.Value;
-            if (Time.time > i.hbRecvTime)
+            if (Time.timeMs > i.hbRecvTime)
             {
-                ToRemove.Write(kvp.Key);
+                ToRemove.Add(kvp.Key);
                 continue;
             }
             i.Update();
         }
         if (ToRemove.Count > 0)
         {
-            while(ToRemove.Read(out var connectionIndex))
+            // ShutDown 回调可能再次加入 id，用索引遍历避免枚举器失效
+            for (int i = 0; i < ToRemove.Count; i++)
             {
-                if (!ClientConnections.ContainsKey(connectionIndex)) continue;
-                ClientConnections[connectionIndex].ShutDown();
+                int connectionIndex = ToRemove[i];
+                if (!ClientConnections.TryGetValue(connectionIndex, out var connection)) continue;
+                connection.ShutDown();
                 ClientConnections.Remove(connectionIndex);
             }
+            ToRemove.Clear();
         }
     }
     internal void FlushSendBuffer()
     {
+        if (!On) return;
         foreach (var i in ClientConnections.Values) i.FlushSendBuffer();
     }
     public virtual void ShutDown()
@@ -127,6 +140,7 @@ public class EnsServer
         RoomManager.ShutDown();
         foreach (var i in ClientConnections.Values) i.ShutDown();
         ClientConnections.Clear();
+        ToRemove.Clear();
         ClientConnections = null;
         Listener = null;
         RoomManager = null;

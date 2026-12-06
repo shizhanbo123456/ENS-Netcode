@@ -42,8 +42,7 @@ public class EnsConnection:DataTransportBase
             ShutDown();
             return;
         }
-        var buffer=Connection.ReceiveBuffer;
-        while (buffer.Read(out var data)&&_on)
+        while (_on && Connection.TryDequeueReceive(out var data))
         {
             ExtractData(data);
             foreach (var part in segments) 
@@ -76,7 +75,9 @@ public class EnsConnection:DataTransportBase
         var connection = Connection;
         if (room != null)
         {
-            EnsRoomManager.Instance.ExitRoom(this, out int _);
+            // 服务器可能已先关闭房间管理器，此时房间已解散，只清引用
+            if (EnsRoomManager.Instance != null) EnsRoomManager.Instance.ExitRoom(this, out int _);
+            else room = null;
         }
         OnShutDown?.Invoke(this);
         try

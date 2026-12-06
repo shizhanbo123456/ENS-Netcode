@@ -10,7 +10,7 @@ using UnityEngine;
 /// </summary>
 internal class EnsHost : EnsConnection
 {
-    internal CircularQueue<byte[]> ReceivedData;
+    internal Queue<byte[]> ReceivedData;
     private ENCLocalClient _client;
     private SendBuffer _buffer;
     private bool shutdownStarted;
@@ -32,7 +32,7 @@ internal class EnsHost : EnsConnection
     internal EnsHost(ENCLocalClient client)
     {
         _client = client;
-        ReceivedData=new CircularQueue<byte[]>(20);
+        ReceivedData=new Queue<byte[]>();
         _buffer=new SendBuffer(OnSend);
         DeliverySource = DeliverySource.Get();
         ClientId = 0;
@@ -46,15 +46,17 @@ internal class EnsHost : EnsConnection
     }
     private void OnSend(byte[] bytes,int length)
     {
-        var b=BytesPool.GetBuffer(length);
+        var b=BytesPool.GetBuffer(length, false);
         Buffer.BlockCopy(bytes,0,b,0, length);
-        _client.ReceivedData.Write(b);
+        _client.ReceivedData.Enqueue(b);
     }
     internal override void Update()
     {
+        if (!_on || ReceivedData == null) return;
         var buffer = ReceivedData;
-        while (buffer.Read(out var data) && _on)
+        while (buffer.Count > 0 && _on)
         {
+            var data = buffer.Dequeue();
             ExtractData(data);
             foreach (var part in segments)
             {
@@ -74,21 +76,22 @@ internal class EnsHost : EnsConnection
     }
     internal override void FlushSendBuffer()
     {
+        if (!_on || _buffer == null) return;
         _buffer.Flush();
     }
     internal override void ShutDown()
     {
         if (shutdownStarted) return;
         shutdownStarted = true;
+        // 先走 EnsConnection.ShutDown：退房通知 + OnShutDown 回调 + 归还 DeliverySource
+        base.ShutDown();
         _on = false;
-        while (ReceivedData != null && ReceivedData.Read(out var data))
-            BytesPool.ReturnBuffer(data);
+        while (ReceivedData != null && ReceivedData.Count > 0)
+            BytesPool.ReturnBuffer(ReceivedData.Dequeue());
         _buffer?.Dispose();
         ReceivedData= null;
         _client = null;
         _buffer = null;
-        if (DeliverySource != null) DeliverySource.Return(DeliverySource);
-        DeliverySource = null;
     }
 }
 
