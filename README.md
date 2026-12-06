@@ -6,9 +6,16 @@ Unity 分房间联机框架。TCP / UDP 可替换；静态函数 RPC 以 `byte i
 
 ## 1. 接入
 
-场景空物体挂 `EnsCorrespondent`，配置 IP、Port、`NetworkMode`、`recvMode`、`defaultProtocol`。
+场景空物体挂 `EnsCorrespondent`，配置 IP、Port、`NetworkMode`、`recvMode`。传输不在 Inspector 里选。
 
 ```csharp
+// 传输：抽象工厂两个委托，代码里注册；不注册就是 UDP
+Protocol.ClientFactory   = TransportUdp.GetProtocolBase;   // 默认值，可不写
+Protocol.ListenerFactory = TransportUdp.GetListener;       // 默认值，可不写
+// 换 TCP：
+// Protocol.ClientFactory   = TransportTcp.GetProtocolBase;
+// Protocol.ListenerFactory = TransportTcp.GetListener;
+
 // Host：本地立即触发 OnServerConnect；须显式开监听才接受外部连接
 corr.StartHost();
 corr.SetServerListening(true);      // false 停止监听
@@ -30,7 +37,6 @@ corr.ShutDown();                    // OnApplicationQuit 自动调用
 |---|---|---|
 | `IP` / `Port` | `127.0.0.1` / `65432` | 两端一致 |
 | `recvMode` | `Multithreading` | 或 `Asynchronous` |
-| `defaultProtocol` | `UDP` | 可改 `TCP`；同挂的 `Ens.DefaultProtocol.ProtocolBase` 组件优先 |
 | `DisconnectThreshold` / `HeartbeatMsgInterval` | `3000` / `200` 毫秒 | 超时未收包即断线 |
 | `KeyExistTime` / `KeySendInterval` / `RKeyExistTime` | `5000` / `200` / `5000` 毫秒 | Reliable 去重与重传窗口 |
 | `StriveKeySendInterval` / `StriveKeyResendCount` | `10` 毫秒 / `3` | Strive 重发 |
@@ -107,10 +113,25 @@ Unity 菜单 `Ens > Generate Rpc Code`：扫描 `Assets` 下所有 `.cs`，为�
 | `Strive` | 重复发送固定次数 |
 | `Reliable` | 编号 + 应答 + 超时重传 + 去重 |
 
-- 自定义传输：在 `EnsCorrespondent` 同物体挂 `Ens.DefaultProtocol.ProtocolBase` 子类，实现 `GetProtocolBase(string,int)` 与 `GetListener(IPAddress,int)`；否则按 `defaultProtocol` 用内置 TCP / UDP。微信小游戏：`ProtocolWxTcp` / `ProtocolWxUdp`（仅 WebGL 客户端）。
+- 传输是抽象工厂 + 两个委托，只在代码里注册，不挂组件、没有 TCP/UDP 枚举：
+
+| 委托 | 默认 | 语义 |
+|---|---|---|
+| `Protocol.ClientFactory` | `TransportUdp.GetProtocolBase` | `(string ip, int port) => ProtocolBase`，客户端传输 |
+| `Protocol.ListenerFactory` | `TransportUdp.GetListener` | `(IPAddress ip, int port) => ListenerBase`，服务器监听器 |
+
+```csharp
+Protocol.ClientFactory   = TransportTcp.GetProtocolBase;   // 换 TCP
+Protocol.ListenerFactory = TransportTcp.GetListener;
+Protocol.ClientFactory   = null;                            // 两个委托赋 null 即回到 UDP
+```
+
+- 注册只影响之后新建的连接：客户端在 `StartClient()`、服务器在 `new EnsServer(...)` 时取用；已建立的连接不受影响。工厂返回 `null` 视为创建失败（客户端启动失败 / 服务器不开监听）。
+- 自定义传输：实现 `ProtocolWrapper.ProtocolBase`（客户端）与 `ListenerBase`（服务器），把两个创建方法挂到上面两个委托即可。
+- 微信小游戏（仅 WebGL 客户端）：`Protocol.ClientFactory = WeChatUdpTransport.CreateClient;`（或 `WeChatTcpTransport`）。SDK 由 `CreateClient` 首次调用时自动初始化，也可提前手动调 `InitSdk()`。
 - 位流压缩：`BitField.SetBuffer(byte[],index)` → `WriteXxx(value,min,max)` → `Flush()`；越界值夹取到区间并记日志。
 - Profiler：Unity Profiler 的 `ENS 网络统计` 模块显示每帧收发字节（仅编辑器统计）。
-- 独立服务器：服务器项目引用 `Netcode` 下除 `Unity` 外的代码 + `Gen/`；`new DedicateServerProgram { ... }.Start()` 后循环调用 `Loop()`，内部已注册处理器并开始监听。`ServerLauncher` 是 Unity 内的示例宿主。
+- 独立服务器：服务器项目引用 `Netcode` 下除 `Client` 外的代码 + `Gen/`；`new DedicateServerProgram { ListenerFactory = ... }.Start()`（`ListenerFactory` 为空即 UDP）后循环调用 `Loop()`，内部已注册处理器并开始监听。`ServerLauncher` 是 Unity 内的示例宿主。
 
 ---
 

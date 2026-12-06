@@ -94,7 +94,7 @@ public class EnsServer
     internal void Update()
     {
         if (!On) return;
-        Listener.Update();
+        Listener?.Update();
         AcceptPendingConnections();
         RoomManager.Update();
         foreach (var r in RoomManager.rooms) r.Value.Update();
@@ -132,8 +132,8 @@ public class EnsServer
         if (!On) return;
         On = false;
         EndListening();
-        Listener.ShutDown();
-        Listener.Dispose();
+        Listener?.ShutDown();
+        Listener?.Dispose();
         if (Protocol.OnRecvConnection == connectionReceiver)
             Protocol.OnRecvConnection = null;
         AcceptPendingConnections();

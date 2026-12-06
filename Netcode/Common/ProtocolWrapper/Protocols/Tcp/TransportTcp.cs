@@ -3,9 +3,13 @@ using System.Net;
 
 namespace ProtocolWrapper.Protocols.Tcp
 {
-    internal class TransportTcp
+    /// <summary>
+    /// 内置 TCP 传输工厂。注册方式：Protocol.ClientFactory = TransportTcp.GetProtocolBase;
+    /// Protocol.ListenerFactory = TransportTcp.GetListener;
+    /// </summary>
+    public static class TransportTcp
     {
-        internal static ProtocolBase GetProtocolBase(string ip, int port)
+        public static ProtocolBase GetProtocolBase(string ip, int port)
         {
             ClientTcp tcp = null;
             try
@@ -20,7 +24,7 @@ namespace ProtocolWrapper.Protocols.Tcp
             }
             return tcp;
         }
-        internal static ListenerBase GetListener(IPAddress ip, int port)
+        public static ListenerBase GetListener(IPAddress ip, int port)
         {
             ListenerTcp tcp;
             try

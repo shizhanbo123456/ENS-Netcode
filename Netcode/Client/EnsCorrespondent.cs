@@ -22,8 +22,6 @@ public class EnsCorrespondent :MonoBehaviour
 
     [Tooltip("In which way the client would receive data multithreading or asynchronous")]
     public ProtocolWrapper.ConcurrentType recvMode;
-    [Tooltip("Which protocol would be used, make sure it uses the same protocol as the server")]
-    public ProtocolWrapper.ProtocolType defaultProtocol = ProtocolWrapper.ProtocolType.UDP;
 
     [Space]
     [Tooltip("关键信息的生效时长（毫秒），含发送与忽略回应")]
@@ -66,17 +64,6 @@ public class EnsCorrespondent :MonoBehaviour
     {
         EnsInstance.Corr = this;
 
-        if(TryGetComponent<Ens.DefaultProtocol.ProtocolBase>(out var component))
-        {
-            Debug.Log($"Use transport:{component.GetType()}");
-            ProtocolWrapper.Protocol.GetClientFunc = component.GetProtocolBase;
-            ProtocolWrapper.Protocol.GetListenerFunc=component.GetListener;
-        }
-        else
-        {
-            Debug.Log($"Use default transport:{defaultProtocol}");
-        }
-
         EnsInstance.enableBitTransform = EnableBitTransform;
         EnsInstance.DevelopmentDebug = DevelopmentDebug;
 
@@ -90,7 +77,6 @@ public class EnsCorrespondent :MonoBehaviour
         EnsInstance.StriveKeyResendCount = StriveKeyResendCount;
 
         ProtocolWrapper.Protocol.mode = recvMode;
-        ProtocolWrapper.Protocol.defaultProtocol = defaultProtocol;
 
         EnsClientEventRegister.RegistUnity();
 
@@ -131,6 +117,15 @@ public class EnsCorrespondent :MonoBehaviour
     {
         // 物体级 ManagedUpdate 已移除；网络刷新统一在 Update 中完成
     }
+    // 传输只由 Protocol.ClientFactory / Protocol.ListenerFactory 决定，代码注册；不注册即 UDP。
+    // 这里在真正取用传输的时刻打印，避免 Awake 早于业务代码注册而打出误导信息。
+    private static void LogTransports(bool useClient)
+    {
+        if (useClient)
+            Debug.Log($"Use transport client:{(ProtocolWrapper.Protocol.ClientFactory.Method.DeclaringType?.Name ?? "匿名委托")}");
+        else
+            Debug.Log($"Use transport listener:{(ProtocolWrapper.Protocol.ListenerFactory.Method.DeclaringType?.Name ?? "匿名委托")}");
+    }
     public void StartHost()
     {
         if (networkMode != NetworkMode.None)
@@ -144,6 +139,7 @@ public class EnsCorrespondent :MonoBehaviour
             return;
         }
 
+        LogTransports(false);
         shutdownStarted = false;
         networkMode = NetworkMode.Host;
         EnsHost.Create(out var host, out var client);
@@ -166,6 +162,7 @@ public class EnsCorrespondent :MonoBehaviour
 
         try
         {
+            LogTransports(true);
             EnsInstance.ClientConnectRejected = true;
             shutdownStarted = false;
             networkMode = NetworkMode.Client;

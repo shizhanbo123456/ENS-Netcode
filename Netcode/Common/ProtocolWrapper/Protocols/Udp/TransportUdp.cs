@@ -3,9 +3,13 @@ using System.Net;
 
 namespace ProtocolWrapper.Protocols.Udp
 {
-    internal class TransportUdp
+    /// <summary>
+    /// 内置 UDP 传输工厂。注册方式：Protocol.ClientFactory = TransportUdp.GetProtocolBase;
+    /// （不注册时它就是默认值）
+    /// </summary>
+    public static class TransportUdp
     {
-        internal static ProtocolBase GetProtocolBase(string ip, int port)
+        public static ProtocolBase GetProtocolBase(string ip, int port)
         {
             ClientUdp udp;
             try
@@ -20,7 +24,7 @@ namespace ProtocolWrapper.Protocols.Udp
             }
             return udp;
         }
-        internal static ListenerBase GetListener(IPAddress ip, int port)
+        public static ListenerBase GetListener(IPAddress ip, int port)
         {
             ListenerUdp udp;
             try
