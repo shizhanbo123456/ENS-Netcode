@@ -26,7 +26,7 @@ namespace ProtocolWrapper
         internal static Action OnClientInitialized = delegate { };
 
         public static ConcurrentType mode=ConcurrentType.Multithreading;
-        public static ProtocolType defaultProtocol;
+        public static ProtocolType defaultProtocol = ProtocolType.UDP;
         public static Func<string, int, ProtocolBase> GetClientFunc;
         public static Func<IPAddress, int, ListenerBase> GetListenerFunc;
 

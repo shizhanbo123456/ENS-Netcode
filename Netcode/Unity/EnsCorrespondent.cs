@@ -23,7 +23,7 @@ public class EnsCorrespondent :MonoBehaviour
     [Tooltip("In which way the client would receive data multithreading or asynchronous")]
     public ProtocolWrapper.ConcurrentType recvMode;
     [Tooltip("Which protocol would be used, make sure it uses the same protocol as the server")]
-    public ProtocolWrapper.ProtocolType defaultProtocol;
+    public ProtocolWrapper.ProtocolType defaultProtocol = ProtocolWrapper.ProtocolType.UDP;
 
     [Space]
     [Tooltip("关键信息的生效时长（毫秒），含发送与忽略回应")]
