@@ -47,7 +47,7 @@ public class EnsClientEventRegister
         MessageHandlerClient.Regist(Header.Esc, (b,s) =>
         {
             var body = Pkt.scE.FromSegment(b, s);
-            if (body.eventId == 1) EnsInstance.OnClientEnter?.Invoke(body.clientId);
+            if (body.eventId == 1) EnsInstance.OnClientJoin?.Invoke(body.clientId);
             else if (body.eventId == 2) EnsInstance.OnClientExit?.Invoke(body.clientId);
             else Debug.LogError("[E]存在错误的事件消息");
         });
