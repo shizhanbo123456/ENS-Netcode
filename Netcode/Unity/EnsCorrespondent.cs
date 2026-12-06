@@ -26,15 +26,15 @@ public class EnsCorrespondent :MonoBehaviour
     public ProtocolWrapper.ProtocolType defaultProtocol;
 
     [Space]
-    [Tooltip("How long the local key will exist, it includes sending and ignoring response")]
-    public float KeyExistTime = 5f;//关键信息忽略时长
-    [Tooltip("The interval of unconfirmed keys to send")]
-    public float KeySendInterval = 0.2f;//未确认的关键信息发送时长
-    [Tooltip("How long will you ignore key messages after confirmed")]
-    public float RKeyExistTime = 5f;//返回的关键信息忽略时长
+    [Tooltip("关键信息的生效时长（毫秒），含发送与忽略回应")]
+    public int KeyExistTime = 5000;
+    [Tooltip("未确认的关键信息重发间隔（毫秒）")]
+    public int KeySendInterval = 200;
+    [Tooltip("接收端对关键信息的去重时长（毫秒）")]
+    public int RKeyExistTime = 5000;
 
-    [Tooltip("The interval of strive keys to send")]
-    public float StriveKeySendInterval = 0.01f;
+    [Tooltip("Strive 重发间隔（毫秒）")]
+    public int StriveKeySendInterval = 10;
     [Tooltip("How many times to resend strive keys")]
     public int StriveKeyResendCount = 3;
 
@@ -46,20 +46,20 @@ public class EnsCorrespondent :MonoBehaviour
     /// <summary>
     /// 上次接收心跳检测时间超过此阈值会认为断开了连接
     /// </summary>
-    [Tooltip("How long will a connection be reset since the last message received")]
-    public float DisconnectThreshold = 3f;
+    [Tooltip("超过该时间（毫秒）未收到消息即断线")]
+    public int DisconnectThreshold = 3000;
     /// <summary>
-    /// 发送心跳检测消息的间隔
+    /// 发送心跳检测消息的间隔（毫秒）
     /// </summary>
-    [Tooltip("The interval to send heartbeat message")]
-    public float HeartbeatMsgInterval = 0.2f;
+    [Tooltip("心跳发送间隔（毫秒）")]
+    public int HeartbeatMsgInterval = 200;
 
 
     private bool shutdownStarted;
 
     protected virtual void OnValidate()
     {
-        if (DisconnectThreshold <= HeartbeatMsgInterval) DisconnectThreshold = HeartbeatMsgInterval + 0.1f;
+        if (DisconnectThreshold <= HeartbeatMsgInterval) DisconnectThreshold = HeartbeatMsgInterval + 100;
     }
 
     private void Awake()
@@ -253,6 +253,7 @@ public class EnsCorrespondent :MonoBehaviour
             EnsInstance.OnServerDisconnect?.Invoke();
         }
         EnsInstance.PresentRoomId = 0;
+        EnsInstance.ServerTimeMs = 0;
     }
 
     private void OnApplicationQuit()

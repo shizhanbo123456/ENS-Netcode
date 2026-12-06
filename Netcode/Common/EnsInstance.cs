@@ -17,17 +17,18 @@ public class EnsInstance
 
     public static short LocalClientId = -1;
     public static int PresentRoomId = 0;
-    public static int LocalClientDelay=20;
+    public static int LocalClientDelay=20;          // 单程延迟（毫秒）
+    public static long ServerTimeMs;                // 估算的服务器单调毫秒，已加单程延迟修正
 
     public static bool DevelopmentDebug;
 
-    public static float DisconnectThreshold = 3f;// 上次接收心跳检测时间超过此阈值会认为断开了连接
-    public static float HeartbeatMsgInterval = 0.2f;// 发送心跳检测消息的间隔
+    public static long DisconnectThreshold = 3000;// 毫秒：超过此时间未收到消息即断线
+    public static long HeartbeatMsgInterval = 200;// 毫秒：心跳发送间隔
 
-    public static float ReliableKeyExistTime = 3f;//关键信息发送生效时长
-    public static float UnconfirmedKeySendInterval = 0.05f;//未确认的关键信息发送间隔
-    public static float ReceiverKeyExistTime = 2f;//对方对关键信息的忽略时长
-    public static float StriveKeySendInterval = 0.01f;
+    public static long ReliableKeyExistTime = 3000;// 毫秒：关键信息发送生效时长
+    public static long UnconfirmedKeySendInterval = 50;// 毫秒：未确认消息重发间隔
+    public static long ReceiverKeyExistTime = 2000;// 毫秒：接收端对关键信息的去重时长
+    public static long StriveKeySendInterval = 10;// 毫秒：Strive 重发间隔
     public static int StriveKeyResendCount = 3;
 
     public static int frameRate;

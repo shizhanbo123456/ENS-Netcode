@@ -1,39 +1,41 @@
-﻿using System;
+﻿using System.Diagnostics;
 
 namespace Utils
 {
     public class Time
     {
-        private static DateTime TimeStart;
-        private static DateTime LastFrame;
-        private static float m_deltaTime;
+        // 单调时钟：基于 Stopwatch，不受 NTP 校时 / 用户修改系统时间影响
+        private static long startTimestamp = Stopwatch.GetTimestamp();
+        private static long lastTimestamp = startTimestamp;
+        private static long m_deltaTimeMs;
 
-
-        public static float time
+        private static long TicksToMilliseconds(long ticks)
         {
-            get
-            {
-                return (float)DateTime.Now.Subtract(TimeStart).TotalSeconds;
-            }
-        }
-        public static float deltaTime
-        {
-            get
-            {
-                return m_deltaTime;
-            }
+            long frequency = Stopwatch.Frequency;
+            // 先除后乘，避免长时间运行时乘法溢出
+            return ticks / frequency * 1000 + ticks % frequency * 1000 / frequency;
         }
 
+        /// <summary>进程启动后的单调毫秒数</summary>
+        public static long NowMilliseconds => TicksToMilliseconds(Stopwatch.GetTimestamp() - startTimestamp);
+
+        /// <summary>单调毫秒，等价于 NowMilliseconds</summary>
+        public static long timeMs => NowMilliseconds;
+
+        /// <summary>本帧间隔（毫秒）</summary>
+        public static long deltaTimeMs => m_deltaTimeMs;
 
         public static void Init()
         {
-            TimeStart = DateTime.Now;
-            LastFrame = DateTime.Now;
+            startTimestamp = Stopwatch.GetTimestamp();
+            lastTimestamp = startTimestamp;
+            m_deltaTimeMs = 0;
         }
         public static void Update()
         {
-            m_deltaTime = (float)DateTime.Now.Subtract(LastFrame).TotalSeconds;
-            LastFrame = DateTime.Now;
+            long now = Stopwatch.GetTimestamp();
+            m_deltaTimeMs = TicksToMilliseconds(now - lastTimestamp);
+            lastTimestamp = now;
         }
     }
 }

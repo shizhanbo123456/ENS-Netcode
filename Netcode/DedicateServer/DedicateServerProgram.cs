@@ -3,8 +3,8 @@ using System.Threading;
 
 public class DedicateServerProgram
 {
-    public float DisconnectThreshold = 3f;
-    public float HeartbeatMsgInterval = 0.2f;
+    public long DisconnectThreshold = 3000;// ∫¡√Î
+    public long HeartbeatMsgInterval = 200;// ∫¡√Î
     public ProtocolWrapper.ProtocolType ProtocolType = ProtocolWrapper.ProtocolType.UDP;
     public bool PrintRoomData = true;
 

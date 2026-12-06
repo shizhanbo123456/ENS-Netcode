@@ -11,14 +11,14 @@ namespace ProtocolWrapper
     public struct ReceivedMessage
     {
         public string Content;
-        public float ReceiveTime;
+        public long ReceiveTime;
     }
     public static class Broadcast
     {
         public static int Port = 9900;
-        public static float broadcastInterval = 1f;
-        public static float CleanupExpiredMessagesInterval = 0.5f;
-        public static float messageTimeout = 5f;
+        public static long broadcastInterval = 1000;// 毫秒
+        public static long CleanupExpiredMessagesInterval = 500;// 毫秒
+        public static long messageTimeout = 5000;// 毫秒
         private static ReachTime reachTime = new ReachTime(-1, ReachTime.InitTimeFlagType.ReachAt);
         private static ReachTime CleanExpiredTime = new ReachTime(-1, ReachTime.InitTimeFlagType.ReachAt);
         private static Dictionary<string, string> BroadcastContent = new Dictionary<string, string>();
@@ -237,7 +237,7 @@ namespace ProtocolWrapper
             var receivedMsg = new ReceivedMessage
             {
                 Content = content,
-                ReceiveTime = Time.time
+                ReceiveTime = Time.timeMs
             };
             if (ReceiveContent.ContainsKey(header))
             {
@@ -264,7 +264,7 @@ namespace ProtocolWrapper
         }
         private static void CleanupExpiredMessages()
         {
-            float currentTime = Time.time;
+            long currentTime = Time.timeMs;
             List<string> headersToRemove = new List<string>();
             foreach (var kvp in ReceiveContent)
             {

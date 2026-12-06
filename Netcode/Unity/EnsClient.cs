@@ -11,7 +11,6 @@ internal class EnsClient:DataTransportBase
 {
     private ProtocolBase Client;
 
-    private float heartbeatSendTime;
     private bool shutdownStarted;
 
     protected bool _on;
@@ -43,8 +42,9 @@ internal class EnsClient:DataTransportBase
     //发送心跳包(携带本机时间戳)
     protected void SendHeartbeat()
     {
-        hbSendTime = Time.time + EnsInstance.HeartbeatMsgInterval;
-        Send(Delivery.Unreliable, new MessageBody_H_CS { clientMillisecond = (int)(Time.time * 1000) }, Pkt.csH);
+        hbSendTime = Time.timeMs + EnsInstance.HeartbeatMsgInterval;
+        // 线上仍是 32 位毫秒；低 32 位自然回绕，接收端按无符号差值还原延迟
+        Send(Delivery.Unreliable, new MessageBody_H_CS { clientMillisecond = unchecked((int)Time.NowMilliseconds) }, Pkt.csH);
     }
     internal override void Update()
     {
@@ -55,18 +55,17 @@ internal class EnsClient:DataTransportBase
             return;
         }
         EnsureInitialized();
-        if (Time.time>hbRecvTime)
+        if (Time.timeMs > hbRecvTime)
         {
             EnsInstance.Corr.ShutDown();
             return;
         }
-        if (Time.time>hbSendTime)
+        if (Time.timeMs > hbSendTime)
         {
             SendHeartbeat();
         }
         if (!Client.Initialized || KeyLibrary == null) return;
-        var buffer = Client.ReceiveBuffer;
-        while (buffer.Read(out var data)&&_on)
+        while (_on && Client.TryDequeueReceive(out var data))
         {
             ExtractData(data);
             foreach (var part in segments)
