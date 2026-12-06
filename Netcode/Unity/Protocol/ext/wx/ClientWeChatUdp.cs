@@ -58,7 +58,7 @@ namespace ProtocolWrapper.Protocols.WeChatUdp
                 try
                 {
                     byte[] receivedData = res.message;
-                    ReceiveBuffer.Write(receivedData);
+                    TryEnqueueReceive(receivedData);
                 }
                 catch (Exception ex)
                 {

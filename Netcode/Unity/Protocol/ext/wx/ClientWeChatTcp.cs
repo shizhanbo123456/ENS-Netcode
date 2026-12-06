@@ -84,7 +84,7 @@ namespace ProtocolWrapper.Protocols.WeChatTcp
                 try
                 {
                     byte[] receivedData = res.message;
-                    ReceiveBuffer.Write(receivedData);
+                    TryEnqueueReceive(receivedData);
                 }
                 catch (Exception ex)
                 {

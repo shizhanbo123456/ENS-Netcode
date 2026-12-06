@@ -31,41 +31,57 @@ namespace ProtocolWrapper.Protocols.Udp
         public void Recv()
         {
             IPEndPoint remoteEp = new IPEndPoint(IPAddress.Any, 0);
+            bool errorLogged = false;
             while (!Cancelled)
             {
                 try
                 {
                     var b = Client.Receive(ref remoteEp);
+                    errorLogged = false;
                     if (Cancelled)
                     {
                         Debug.LogError("[W]已被取消");
                         return;
                     }
-                    ReceiveBuffer.Write(b);
+                    TryEnqueueReceive(b);
                 }
                 catch
                 {
-                    
+                    if (Cancelled) return;
+                    if (!errorLogged)
+                    {
+                        Debug.LogWarning("[W]UDP 接收异常，已退避；后续同类异常不再重复打印");
+                        errorLogged = true;
+                    }
+                    Thread.Sleep(1);
                 }
             }
         }
         public async Task RecvAsync()
         {
+            bool errorLogged = false;
             while (!Cancelled)
             {
                 try
                 {
                     var r = await Client.ReceiveAsync();
+                    errorLogged = false;
                     if (Cancelled)
                     {
                         Debug.LogError("[W]已被取消");
                         return;
                     }
-                    ReceiveBuffer.Write(r.Buffer);
+                    TryEnqueueReceive(r.Buffer);
                 }
                 catch
-                { 
-                    
+                {
+                    if (Cancelled) return;
+                    if (!errorLogged)
+                    {
+                        Debug.LogWarning("[W]UDP 接收异常，已退避；后续同类异常不再重复打印");
+                        errorLogged = true;
+                    }
+                    await Task.Delay(1);
                 }
             }
         }

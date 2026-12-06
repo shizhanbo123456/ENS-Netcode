@@ -8,7 +8,6 @@ namespace ProtocolWrapper.Protocols.Udp
 {
     internal class ConnectionUdp : WrapperUdp
     {
-        public CircularQueue<byte[]> RecvBuffer => ReceiveBuffer;
         private ListenerUdp Listener;//ÒýÓÃ
         protected IPAddress ipAddress;
         public void Init(ListenerUdp listener, IPEndPoint ep)

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -15,7 +16,7 @@ namespace ProtocolWrapper.Protocols.Tcp
     {
         private TcpListener Listener;
         // Accept 线程只记录已接受的 socket；ConnectionTcp 的创建与上层回调在主线程完成。
-        private readonly CircularQueue<TcpClient> PendingClients = new CircularQueue<TcpClient>(10);
+        private readonly ConcurrentQueue<TcpClient> PendingClients = new ConcurrentQueue<TcpClient>();
 
         public ListenerTcp(IPAddress ip,int port) : base(ip, port)
         {
@@ -45,37 +46,53 @@ namespace ProtocolWrapper.Protocols.Tcp
         }
         protected virtual void AcceptClients()
         {
+            bool errorLogged = false;
             while (Listening)
             {
                 try
                 {
                     TcpClient Client = Listener.AcceptTcpClient();//------------------------------会导致线程阻塞
-                    PendingClients.Write(Client);
+                    errorLogged = false;
+                    PendingClients.Enqueue(Client);
                 }
                 catch
                 {
-                    
+                    if (!Listening || Cancelled) break;
+                    if (!errorLogged)
+                    {
+                        Utils.Debug.LogWarning("[W]Accept 异常，已退避；后续同类异常不再重复打印");
+                        errorLogged = true;
+                    }
+                    Thread.Sleep(1);
                 }
             }
         }
         private async Task AcceptClientsAsync()
         {
+            bool errorLogged = false;
             while (Listening)
             {
                 try
                 {
                     TcpClient Client = await Listener.AcceptTcpClientAsync(); // 异步接受客户端连接  
-                    PendingClients.Write(Client);
+                    errorLogged = false;
+                    PendingClients.Enqueue(Client);
                 }
                 catch
                 {
-                    
+                    if (!Listening || Cancelled) break;
+                    if (!errorLogged)
+                    {
+                        Utils.Debug.LogWarning("[W]Accept 异常，已退避；后续同类异常不再重复打印");
+                        errorLogged = true;
+                    }
+                    await Task.Delay(1);
                 }
             }
         }
         public override void Update()
         {
-            while (PendingClients.Read(out var client))
+            while (PendingClients.TryDequeue(out var client))
             {
                 if (!Listening || Cancelled)
                 {
@@ -96,7 +113,7 @@ namespace ProtocolWrapper.Protocols.Tcp
         }
         protected override void ReleaseManagedMenory()
         {
-            while (PendingClients.Read(out var client))
+            while (PendingClients.TryDequeue(out var client))
             {
                 client.Close();
                 client.Dispose();

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,8 +19,8 @@ namespace ProtocolWrapper.Protocols.Udp
         public UdpClient client;
 
         public Dictionary<IPEndPoint,ConnectionUdp>Connections=new Dictionary<IPEndPoint, ConnectionUdp>();
-        private readonly CircularQueue<(byte[] data, IPEndPoint endPoint)> PendingDatagrams =
-            new CircularQueue<(byte[] data, IPEndPoint endPoint)>(20);
+        private readonly ConcurrentQueue<(byte[] data, IPEndPoint endPoint)> PendingDatagrams =
+            new ConcurrentQueue<(byte[] data, IPEndPoint endPoint)>();
         private bool receiveLoopStarted;
 
         public ListenerUdp(IPAddress ip,int port):base(ip,port)
@@ -51,39 +52,55 @@ namespace ProtocolWrapper.Protocols.Udp
         public void Recv()
         {
             IPEndPoint remoteEp = new IPEndPoint(IPAddress.Any, 0);
+            bool errorLogged = false;
             while (!Cancelled)
             {
                 try
                 {
                     var b = client.Receive(ref remoteEp);
+                    errorLogged = false;
                     if (Cancelled) return;
-                    if (Listening) PendingDatagrams.Write((b, remoteEp));
+                    if (Listening) PendingDatagrams.Enqueue((b, remoteEp));
                 }
                 catch
                 {
                     if (Cancelled) return;
+                    if (!errorLogged)
+                    {
+                        Debug.LogWarning("[W]UDP 接收异常，已退避；后续同类异常不再重复打印");
+                        errorLogged = true;
+                    }
+                    Thread.Sleep(1);
                 }
             }
         }
         public async Task RecvAsync()
         {
+            bool errorLogged = false;
             while (!Cancelled)
             {
                 try
                 {
                     var r = await client.ReceiveAsync();
+                    errorLogged = false;
                     if (Cancelled) return;
-                    if (Listening) PendingDatagrams.Write((r.Buffer, r.RemoteEndPoint));
+                    if (Listening) PendingDatagrams.Enqueue((r.Buffer, r.RemoteEndPoint));
                 }
                 catch
                 {
                     if (Cancelled) return;
+                    if (!errorLogged)
+                    {
+                        Debug.LogWarning("[W]UDP 接收异常，已退避；后续同类异常不再重复打印");
+                        errorLogged = true;
+                    }
+                    await Task.Delay(1);
                 }
             }
         }
         public override void Update()
         {
-            while (PendingDatagrams.Read(out var datagram))
+            while (PendingDatagrams.TryDequeue(out var datagram))
             {
                 if (!Listening || Cancelled) continue;
                 if (!Connections.TryGetValue(datagram.endPoint, out var connection))
@@ -93,7 +110,7 @@ namespace ProtocolWrapper.Protocols.Udp
                     Connections.Add(datagram.endPoint, connection);
                     Protocol.OnRecvConnection?.Invoke(connection);
                 }
-                if (!connection.Cancelled) connection.RecvBuffer.Write(datagram.data);
+                if (!connection.Cancelled) connection.TryEnqueueReceive(datagram.data);
             }
         }
 
@@ -103,7 +120,7 @@ namespace ProtocolWrapper.Protocols.Udp
             if(Listening)EndListening();
             Cancelled = true;
             client?.Close();
-            while (PendingDatagrams.Read(out _)) { }
+            while (PendingDatagrams.TryDequeue(out _)) { }
             // ConnectionUdp.ShutDown 会将自身从 Connections 中移除。
             while (Connections.Count > 0)
             {
