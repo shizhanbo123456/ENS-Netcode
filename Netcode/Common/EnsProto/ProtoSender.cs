@@ -41,18 +41,6 @@ namespace Ens.ProtoFormat
     /// </summary>
     public static class Pkt
     {
-        public static readonly ProtoSender<MessageBody_A_CS> csA = new(
-            MessageBody_A_CSSerializer.GetLength,
-            MessageBody_A_CSSerializer.Serialize,
-            MessageBody_A_CSSerializer.Deserialize,
-            (v, d) => { v.delivery = d; return v; });
-
-        public static readonly ProtoSender<MessageBody_A_SC> scA = new(
-            MessageBody_A_SCSerializer.GetLength,
-            MessageBody_A_SCSerializer.Serialize,
-            MessageBody_A_SCSerializer.Deserialize,
-            (v, d) => { v.delivery = d; return v; });
-
         public static readonly ProtoSender<MessageBody_C_SC> scC = new(
             MessageBody_C_SCSerializer.GetLength,
             MessageBody_C_SCSerializer.Serialize,

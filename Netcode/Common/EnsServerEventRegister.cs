@@ -9,7 +9,6 @@ public class EnsServerEventRegister
     {
         if (registered) return;
         registered = true;
-        Server_A();
         Server_H();
         Server_D();
         Server_F();
@@ -42,14 +41,6 @@ public class EnsServerEventRegister
         });
     }
 
-    protected static void Server_A()
-    {
-        MessageHandlerServer.Regist(Header.Acs,(conn, b, s) =>
-        {
-            if (conn.room == null) return;
-            conn.room.SetAuthority(Pkt.csA.FromSegment(b, s).clientId);
-        });
-    }
     protected static void Server_F()
     {
         // 客户端 → 服务器：静态 ServerRpc。服务器监听器首参自动补来源 clientId

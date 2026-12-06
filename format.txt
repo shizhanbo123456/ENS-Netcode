@@ -22,12 +22,6 @@ C = 67
 >> 客户端接收：分配客户端 id
 (short clientId)
 
-A = 65
->> 服务器接收：设置房主
-(short clientId)
->> 客户端接收：房主状态
-(bool authorityActive)
-
 H = 72
 >> 双向：心跳，回显客户端毫秒时间戳
 (int clientMillisecond)

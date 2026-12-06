@@ -15,7 +15,6 @@ public class EnsRoom
     }
     protected Dictionary<int,EnsConnection> ClientConnections =new Dictionary<int, EnsConnection>();
     public int RoomId;
-    internal protected short CurrentAuthorityAt = -1;
 
     // >0为游戏过程中制造的物体的Id
     private short createdid = 1;
@@ -42,40 +41,13 @@ public class EnsRoom
         ClientConnections.Add(conn.ClientId,conn);
         conn.room = this;
         Broadcast(conn.ClientId, Delivery.Reliable, new MessageBody_E_SC { eventId = 1, clientId = conn.ClientId }, Pkt.scE);
-        if (CurrentAuthorityAt == -1)
-        {
-            CurrentAuthorityAt = conn.ClientId;
-            conn.Send(Delivery.Reliable, new MessageBody_A_SC { authorityActive = true }, Pkt.scA);
-        }
-        else
-        {
-            conn.Send(Delivery.Reliable, new MessageBody_A_SC { authorityActive = false }, Pkt.scA);
-        }
     }
     public virtual void Exit(EnsConnection conn)
     {
         ClientConnections.Remove(conn.ClientId);
         conn.room = null;
-        if (conn.ClientId == CurrentAuthorityAt)
-        {
-            ShutDown();
-        }
-        else
-        {
-            Broadcast(conn.ClientId, Delivery.Reliable, new MessageBody_E_SC { eventId = 2, clientId = conn.ClientId }, Pkt.scE);
-        }
-    }
-    public virtual void SetAuthority(short clientId)
-    {
-        if (!ClientConnections.ContainsKey(clientId)) return;
-        if (ClientConnections.ContainsKey(CurrentAuthorityAt))
-        {
-            var conn = ClientConnections[CurrentAuthorityAt];
-            conn.Send(Delivery.Reliable, new MessageBody_A_SC { authorityActive = false }, Pkt.scA);
-        }
-        CurrentAuthorityAt= clientId;
-        var c = ClientConnections[CurrentAuthorityAt];
-        c.Send(Delivery.Reliable, new MessageBody_A_SC { authorityActive = true }, Pkt.scA);
+        Broadcast(conn.ClientId, Delivery.Reliable, new MessageBody_E_SC { eventId = 2, clientId = conn.ClientId }, Pkt.scE);
+        if (ClientConnections.Count == 0) ShutDown();
     }
     internal protected void ConnectionSend<TBody>(EnsConnection conn, Delivery delivery, TBody body, ProtoSender<TBody> proto) where TBody : struct
     {

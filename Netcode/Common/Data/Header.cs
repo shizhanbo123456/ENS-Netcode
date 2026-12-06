@@ -1,9 +1,6 @@
 //同一个消息的两个方向共用同一个字节值：cs=客户端→服务器，sc=服务器→客户端
 public static class Header
 {
-    public const byte Acs = 65;
-    public const byte Asc = 65;
-
     public const byte Csc = 67;
 
     public const byte Dcs = 68;

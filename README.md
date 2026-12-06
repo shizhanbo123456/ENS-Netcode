@@ -137,6 +137,7 @@ RPC 复用消息头 `F`：
 - `[Rpc]` 特性与旧的 `Ens > GenerateCode` 菜单（旧的按标记生成 partial 业务类的生成器已删除）。
 - `EnsBehaviour`、`EnsBehaviourCollection`、`EnsNetworkObjectManager`、`EnsSpawner`、`EnsTemporaryBuffer`。
 - `SendTo` 物体定向调用与 `f` 系列物体创建协议。
+- `A` 系列房主/权威协议、`EnsInstance.HasAuthority` / `OnAuthorityChanged` 与 `EnsRoom.CurrentAuthorityAt` / `SetAuthority`。房间现在在最后一个成员离开时关闭。
 - 场景物体 `ManagedUpdate` / `FixedManagedUpdate` 调度。
 - 按类型 / 函数名 / 参数类型哈希生成 `rpcId` 的机制。
 

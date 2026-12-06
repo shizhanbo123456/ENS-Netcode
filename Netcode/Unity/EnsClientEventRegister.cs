@@ -14,7 +14,6 @@ public class EnsClientEventRegister
         Client_C();
         Client_E();
 
-        Client_A();
         Client_H();
         Client_D();
         Client_F();
@@ -67,14 +66,6 @@ public class EnsClientEventRegister
         MessageHandlerClient.Regist(Header.Dsc,(b,s) =>
         {
             EnsInstance.Corr.ShutDown();
-        });
-    }
-    protected static void Client_A()
-    {
-        MessageHandlerClient.Regist(Header.Asc,(b,s) =>
-        {
-            EnsInstance.HasAuthority = Pkt.scA.FromSegment(b, s).authorityActive;
-            EnsInstance.OnAuthorityChanged?.Invoke();
         });
     }
     protected static void Client_F()

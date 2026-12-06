@@ -252,7 +252,6 @@ public class EnsCorrespondent :MonoBehaviour
             EnsInstance.LocalClientId = -1;
             EnsInstance.OnServerDisconnect?.Invoke();
         }
-        EnsInstance.HasAuthority = false;
         EnsInstance.PresentRoomId = 0;
     }
 

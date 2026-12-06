@@ -17,7 +17,6 @@ public class EnsInstance
 
     public static short LocalClientId = -1;
     public static int PresentRoomId = 0;
-    public static bool HasAuthority = false;
     public static int LocalClientDelay=20;
 
     public static bool DevelopmentDebug;
@@ -39,7 +38,6 @@ public class EnsInstance
     public static Action OnServerDisconnect;
     public static Action<short> OnClientEnter;//有新用户连接到服务器时触发(新用户自身不调用)
     public static Action<short> OnClientExit;//有用户与服务器断开时调用(断开的用户自身不调用)
-    public static Action OnAuthorityChanged;
 
     public static Action OnCreateRoom;
     public static Action OnJoinRoom;
