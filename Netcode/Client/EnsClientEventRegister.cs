@@ -1,4 +1,3 @@
-#if UNITY_2017_1_OR_NEWER
 using Ens.ProtoFormat;
 using System;
 using Utils;
@@ -154,5 +153,3 @@ public class EnsClientEventRegister
         };
     }
 }
-
-#endif
