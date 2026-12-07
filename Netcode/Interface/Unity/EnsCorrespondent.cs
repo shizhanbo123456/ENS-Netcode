@@ -1,4 +1,3 @@
-#if UNITY_2017_1_OR_NEWER
 using Ens.ProtoFormat;
 using System;
 using System.Collections;
@@ -15,7 +14,7 @@ public class EnsCorrespondent :MonoBehaviour
     public int Port = 65432;
     public enum NetworkMode
     {
-        None, Client, Host
+        None, Client, Host, Server
     }
     [Tooltip("Which character the current game is at")]
     public NetworkMode networkMode;
@@ -55,13 +54,10 @@ public class EnsCorrespondent :MonoBehaviour
 
     private bool shutdownStarted;
 
-    protected virtual void OnValidate()
-    {
-        if (DisconnectThreshold <= HeartbeatMsgInterval) DisconnectThreshold = HeartbeatMsgInterval + 100;
-    }
-
     private void Awake()
     {
+        if (DisconnectThreshold <= HeartbeatMsgInterval+100) DisconnectThreshold = HeartbeatMsgInterval + 100;
+
         EnsInstance.Corr = this;
 
         EnsInstance.enableBitTransform = EnableBitTransform;
@@ -80,20 +76,18 @@ public class EnsCorrespondent :MonoBehaviour
 
         EnsClientEventRegister.RegistUnity();
 
-        Loop.InitClient();
         Loop.InitCommon();
-    }
-    protected void UpdateServerAndClient()//Clear send buffer and handle recv buffer
-    {
-        if (networkMode == NetworkMode.Host)
+        if (networkMode == NetworkMode.Host || networkMode == NetworkMode.Server)
         {
             EnsInstance.Server?.Update();
             EnsInstance.Server?.FlushSendBuffer();
+            Loop.InitServer();
         }
         if (networkMode == NetworkMode.Host || networkMode == NetworkMode.Client)
         {
             EnsInstance.Client?.Update();
             EnsInstance.Client?.FlushSendBuffer();
+            Loop.InitClient();
         }
     }
     public void FlushSendBufferNow()
@@ -109,22 +103,19 @@ public class EnsCorrespondent :MonoBehaviour
     }
     private void Update()
     {
-        if (networkMode != NetworkMode.None) UpdateServerAndClient();
         Loop.LoopCommon();
-        Loop.LoopClient();
-    }
-    protected virtual void FixedUpdate()
-    {
-        // 物体级 ManagedUpdate 已移除；网络刷新统一在 Update 中完成
-    }
-    // 传输只由 Protocol.ClientFactory / Protocol.ListenerFactory 决定，代码注册；不注册即 UDP。
-    // 这里在真正取用传输的时刻打印，避免 Awake 早于业务代码注册而打出误导信息。
-    private static void LogTransports(bool useClient)
-    {
-        if (useClient)
-            Debug.Log($"Use transport client:{(ProtocolWrapper.Protocol.ClientFactory.Method.DeclaringType?.Name ?? "匿名委托")}");
-        else
-            Debug.Log($"Use transport listener:{(ProtocolWrapper.Protocol.ListenerFactory.Method.DeclaringType?.Name ?? "匿名委托")}");
+        if (networkMode == NetworkMode.Host || networkMode == NetworkMode.Server)//Clear send buffer and handle recv buffer
+        {
+            EnsInstance.Server?.Update();
+            EnsInstance.Server?.FlushSendBuffer();
+            Loop.LoopServer();
+        }
+        if (networkMode == NetworkMode.Host || networkMode == NetworkMode.Client)
+        {
+            EnsInstance.Client?.Update();
+            EnsInstance.Client?.FlushSendBuffer();
+            Loop.LoopClient();
+        }
     }
     public void StartHost()
     {
@@ -139,7 +130,6 @@ public class EnsCorrespondent :MonoBehaviour
             return;
         }
 
-        LogTransports(false);
         shutdownStarted = false;
         networkMode = NetworkMode.Host;
         EnsHost.Create(out var host, out var client);
@@ -162,7 +152,6 @@ public class EnsCorrespondent :MonoBehaviour
 
         try
         {
-            LogTransports(true);
             EnsInstance.ClientConnectRejected = true;
             shutdownStarted = false;
             networkMode = NetworkMode.Client;
@@ -283,5 +272,3 @@ public class EnsCorrespondent :MonoBehaviour
         EnsInstance.Client.Send(Delivery.Reliable, new MessageBody_R_CS { type = type, param = param }, Pkt.csR);
     }
 }
-
-#endif
