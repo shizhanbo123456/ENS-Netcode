@@ -74,6 +74,7 @@ public class EnsCorrespondent :MonoBehaviour
 
         ProtocolWrapper.Protocol.mode = recvMode;
 
+        EnsServerEventRegister.RegistDedicateServer();
         EnsClientEventRegister.RegistUnity();
 
         Loop.InitCommon();
@@ -92,7 +93,7 @@ public class EnsCorrespondent :MonoBehaviour
     }
     public void FlushSendBufferNow()
     {
-        if (networkMode == NetworkMode.Host)
+        if (networkMode == NetworkMode.Host||networkMode==NetworkMode.Server)
         {
             EnsInstance.Server?.FlushSendBuffer();
         }
@@ -162,6 +163,22 @@ public class EnsCorrespondent :MonoBehaviour
             Debug.LogError("客户端启动失败，IP=" + IP + " Port=" + Port + " Log:" + e.ToString());
             ShutDown();
         }
+    }
+    public void StartServer()
+    {
+        if (networkMode != NetworkMode.None)
+        {
+            Debug.LogWarning("已启动，关闭后才可调用");
+            return;
+        }
+        if (!IPAddress.TryParse(IP, out _) || Port < 0 || Port > 65535)
+        {
+            Debug.Log("输入的IP或端口有误");
+            return;
+        }
+
+        networkMode = NetworkMode.Server;
+        EnsInstance.Server = new EnsServer(ip, port);
     }
     public void SetServerListening(bool listening)
     {
